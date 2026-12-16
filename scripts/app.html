@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NAMA</title>
+<style>
+  :root {
+    --bg: #050507;
+    --panel: #0c0c10;
+    --panel-2: #121218;
+    --line: #23232c;
+    --line-hi: #3b3b49;
+    --text: #f4f1ea;
+    --muted: #8a867e;
+    --gold: #f5a623;
+    --gold-dim: rgba(245, 166, 35, 0.14);
+    --ok: #46c985;
+    --bad: #f25f5c;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.5 "Inter", system-ui, -apple-system, sans-serif;
+  }
+  .wrap {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 20px 14px max(56px, env(safe-area-inset-bottom));
+  }
+  /* Top bar */
+  header {
+    display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
+    gap: 12px; padding-bottom: 16px; margin-bottom: 18px;
+    border-bottom: 1px solid var(--line);
+  }
+  .kicker {
+    font: 700 11px/1 var(--mono); letter-spacing: 2.2px; text-transform: uppercase;
+    color: var(--gold); margin-bottom: 5px;
+  }
+  h1 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -.6px; }
+  .header-right { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .v-nav { display: flex; border: 1px solid var(--line); border-radius: 3px; overflow: hidden; }
+  .v-nav a {
+    text-decoration: none; font: 600 11px/1 var(--mono); text-transform: uppercase;
+    padding: 7px 10px; color: var(--muted); background: var(--panel); border-right: 1px solid var(--line);
+  }
+  .v-nav a:last-child { border-right: 0; }
+  .v-nav a.on { background: var(--gold); color: #050507; }
+  .badge {
+    font: 600 11px/1 var(--mono); text-transform: uppercase; letter-spacing: .8px;
+    padding: 7px 10px; border: 1px solid var(--line); border-radius: 3px; color: var(--muted);
+  }
+  .badge.ok { border-color: rgba(70,201,133,.4); color: var(--ok); }
+  .badge.warn { border-color: rgba(245,166,35,.4); color: var(--gold); }
+
+  /* Grid */
+  .layout { display: grid; grid-template-columns: 1fr; gap: 18px; align-items: start; }
+  @media (min-width: 920px) {
+    .wrap { padding: 28px 24px 56px; }
+    .layout { grid-template-columns: minmax(0, 1.4fr) minmax(340px, 1fr); gap: 22px; }
+    .queue-col { position: sticky; top: 20px; max-height: calc(100vh - 40px); overflow-y: auto; }
+  }
+
+  .panel {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 4px;
+    padding: 18px; margin-bottom: 16px;
+  }
+  .panel-head {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+    gap: 10px; margin-bottom: 14px;
+  }
+  .panel-label {
+    font: 700 11px/1 var(--mono); letter-spacing: 1.8px; text-transform: uppercase; color: var(--muted);
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+  /* Form */
+  .search-row { display: flex; gap: 8px; }
+  .input-wrap { position: relative; flex: 1; }
+  input[type=text], select {
+    width: 100%; min-height: 44px;
+    background: var(--bg); color: var(--text);
+    border: 1px solid var(--line); border-radius: 3px;
+    padding: 10px 12px; font: inherit; outline: none;
+  }
+  .input-wrap input[type=text] { padding-right: 38px; }
+  input[type=text]:focus, select:focus { border-color: var(--gold); }
+  .clear-btn {
+    position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+    width: 30px; height: 30px; background: transparent; border: 0; color: var(--muted);
+    font-size: 18px; cursor: pointer; padding: 0;
+  }
+  button {
+    min-height: 44px; padding: 0 20px; border: 0; border-radius: 3px;
+    background: var(--gold); color: #050507;
+    font: 700 12px/1 var(--mono); text-transform: uppercase; letter-spacing: 1.2px;
+    cursor: pointer; white-space: nowrap;
+  }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  button.ghost {
+    min-height: 34px; padding: 0 12px;
+    background: transparent; color: var(--text); border: 1px solid var(--line);
+    font-size: 11px; letter-spacing: .8px;
+  }
+  button.ghost:hover:not(:disabled) { border-color: var(--gold); color: var(--gold); }
+  button.danger:hover:not(:disabled) { border-color: var(--bad); color: var(--bad); }
+
+  .hints { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .hints span {
+    font: 500 11px/1 var(--mono); color: var(--muted);
+    border: 1px solid var(--line); padding: 5px 8px; border-radius: 2px;
+  }
+  .pop-wrap { position: relative; }
+  .pop {
+    position: absolute; right: 0; top: calc(100% + 8px); z-index: 30;
+    width: min(340px, calc(100vw - 56px));
+    background: var(--panel-2); border: 1px solid var(--line-hi); border-radius: 4px;
+    padding: 12px; box-shadow: 0 16px 40px rgba(0,0,0,.75);
+  }
+  .pop-head {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 8px; font: 700 11px/1 var(--mono); text-transform: uppercase;
+    letter-spacing: 1.2px; color: var(--gold);
+  }
+  .pop-list { display: flex; flex-direction: column; gap: 6px; font: 500 11.5px/1.4 var(--mono); color: var(--muted); }
+  .pop-list b { color: var(--text); }
+
+  .alert {
+    margin-top: 12px; padding: 10px 12px; border-left: 3px solid var(--gold);
+    background: var(--gold-dim); color: var(--text); font-size: 13px;
+  }
+  .alert.err { border-left-color: var(--bad); background: rgba(242,95,92,.12); color: #ffb8b6; }
+
+  /* Results */
+  .results {
+    margin-top: 14px; display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px;
+  }
+  .result {
+    display: flex; gap: 12px; align-items: center; padding: 8px;
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: 3px;
+    cursor: pointer; text-align: left; color: var(--text);
+    font-family: inherit; text-transform: none; letter-spacing: 0; min-height: auto;
+  }
+  .result:hover { border-color: var(--gold); }
+  .result img { width: 40px; height: 58px; object-fit: cover; background: var(--bg); flex-shrink: 0; }
+  .result b { display: block; font-size: 13.5px; font-weight: 700; margin-bottom: 2px; }
+  .result small { font: 600 11px/1 var(--mono); color: var(--gold); text-transform: uppercase; }
+
+  /* Series */
+  .title-big { font-size: 22px; font-weight: 800; letter-spacing: -.4px; margin: 0 0 4px; }
+  .sub-mono { font: 500 12px/1.4 var(--mono); color: var(--muted); }
+  .seasons { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+  .season { border: 1px solid var(--line); background: var(--panel-2); border-radius: 3px; }
+  .season-head {
+    display: flex; align-items: center; gap: 10px; padding: 10px 12px; cursor: pointer; user-select: none;
+  }
+  .season-head b { flex: 1; font-size: 13.5px; }
+  .season-head span { font: 600 11.5px/1 var(--mono); color: var(--muted); }
+  .miss-tag { color: var(--gold) !important; border: 1px solid rgba(245,166,35,.35); padding: 2px 6px; border-radius: 2px; }
+  .miss-list { padding: 0 12px 10px; font: 500 11px/1.4 var(--mono); color: var(--gold); word-break: break-word; }
+  .eps {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 6px;
+    padding: 0 12px 12px;
+  }
+  .ep {
+    text-align: center; padding: 7px 4px; border: 1px solid var(--line); border-radius: 2px;
+    font: 600 12px/1 var(--mono); color: var(--muted); cursor: pointer; background: var(--bg);
+  }
+  .ep.on { border-color: var(--gold); background: var(--gold-dim); color: var(--gold); }
+
+  .opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 16px 0; }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field.full { grid-column: 1 / -1; }
+  .field label { font: 700 10.5px/1 var(--mono); letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
+  .langs { display: flex; flex-wrap: wrap; gap: 7px; }
+  .lang-chip {
+    display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px;
+    border: 1px solid var(--line); border-radius: 2px; background: var(--bg);
+    font-size: 13px; cursor: pointer;
+  }
+  .lang-chip:has(input:checked) { border-color: var(--gold); color: var(--gold); }
+  .lang-chip input { accent-color: var(--gold); margin: 0; }
+
+  /* Queue */
+  .jobs { display: flex; flex-direction: column; gap: 10px; }
+  .job { border: 1px solid var(--line); background: var(--panel-2); padding: 11px 12px; border-radius: 3px; }
+  .job-top { display: flex; align-items: center; gap: 8px; }
+  .job-title { flex: 1; font-weight: 700; font-size: 13.5px; min-width: 0; overflow-wrap: anywhere; }
+  .st {
+    font: 700 10px/1 var(--mono); text-transform: uppercase; letter-spacing: .8px;
+    padding: 4px 7px; border: 1px solid var(--line); color: var(--muted);
+  }
+  .st.done { border-color: var(--ok); color: var(--ok); }
+  .st.error { border-color: var(--bad); color: var(--bad); }
+  .st.downloading, .st.muxing, .st.starting { border-color: var(--gold); color: var(--gold); }
+  .rail { height: 3px; background: var(--bg); margin: 9px 0 6px; overflow: hidden; }
+  .rail i { display: block; height: 100%; background: var(--gold); width: 0; transition: width .35s; }
+  .rail.done i { background: var(--ok); }
+  .job-meta { font: 500 11.5px/1.4 var(--mono); color: var(--muted); word-break: break-all; }
+  .job-meta-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .icon-btn {
+    min-height: 28px; min-width: 28px; padding: 0; background: transparent;
+    border: 1px solid var(--line); color: var(--muted); font-size: 13px;
+  }
+  .icon-btn:hover { border-color: var(--gold); color: var(--gold); }
+  .hidden { display: none !important; }
+
+  @media (max-width: 600px) {
+    .search-row { flex-direction: column; }
+    input[type=text], select { font-size: 16px; }
+    #goBtn { width: 100%; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="kicker">MEDIA DOWNLOADER</div>
+      <h1>NAMA</h1>
+    </div>
+    <div class="header-right">
+      <a href="/status" class="badge" style="text-decoration:none">STATUS</a>
+      <span id="ffmpegPill" class="badge">FFMPEG …</span>
+      <span id="queuePill" class="badge">IDLE</span>
+    </div>
+  </header>
+
+  <div class="layout">
+    <div class="main-col">
+      <section class="panel">
+        <div class="panel-head">
+          <span class="panel-label">Source Input</span>
+          <div class="pop-wrap">
+            <button class="ghost" id="provBtn" type="button" aria-expanded="false">Providers</button>
+            <div id="provPop" class="pop hidden" role="dialog" aria-label="Supported Providers">
+              <div class="pop-head">
+                <span>Supported Providers</span>
+                <button class="icon-btn" id="provCloseBtn" type="button" aria-label="Close">×</button>
+              </div>
+              <div class="pop-list">
+                <div><b>AnimeSalt</b> — animesalt.cx (/series/, /movies/, /episode/)</div>
+                <div><b>MultiMovies</b> — multimovies, TMDB link, <code>tv &lt;id&gt;</code>, <code>movie &lt;id&gt;</code>, or title</div>
+                <div><b>PRMovies</b> — prmovies.institute link</div>
+                <div><b>DesiSerials</b> — desi-serials.to show or episode link</div>
+                <div><b>123MoviesFree</b> — 123moviesfree.club link</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <form id="loadForm" class="search-row">
+          <div class="input-wrap">
+            <input id="url" type="text" placeholder="Paste provider / TMDB URL or enter title…" autocomplete="off">
+            <button id="clearInputBtn" class="clear-btn hidden" type="button">×</button>
+          </div>
+          <button id="loadBtn" type="submit">Load</button>
+        </form>
+        <div id="loadErr" class="alert err hidden"></div>
+        <div id="ffmpegWarn" class="alert hidden">ffmpeg missing — saving raw <code>.ts</code> tracks. Install via <b>pkg install ffmpeg</b>.</div>
+        <div id="results" class="results hidden"></div>
+      </section>
+
+      <section id="series" class="panel hidden">
+        <div class="panel-head">
+          <div>
+            <h2 id="sTitle" class="title-big"></h2>
+            <div id="sSub" class="sub-mono"></div>
+          </div>
+          <div id="pickBtns" class="row">
+            <button class="ghost" id="allBtn" type="button">All</button>
+            <button class="ghost" id="noneBtn" type="button">None</button>
+          </div>
+        </div>
+        <div id="sWarn" class="alert hidden"></div>
+        <div id="seasons" class="seasons"></div>
+        <div class="opts">
+          <div class="field"><label for="quality">Resolution</label><select id="quality"></select></div>
+          <div class="field"><label for="defLang">Primary Audio</label><select id="defLang"></select></div>
+          <div class="field full"><label>Audio Tracks</label><div id="langs" class="langs"></div></div>
+          <div class="field full hidden" id="subsField">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px">
+              <label style="margin:0">Subtitles</label>
+              <label style="display:inline-flex;align-items:center;gap:6px;text-transform:none;letter-spacing:0;font-size:12px;color:var(--text);cursor:pointer">
+                <input type="checkbox" id="subMux" checked style="accent-color:var(--gold);margin:0"> Mux with video
+              </label>
+            </div>
+            <div id="subs" class="langs"></div>
+          </div>
+          <div class="field full"><label for="out">Destination</label><input id="out" type="text"></div>
+        </div>
+        <button id="goBtn" type="button">Download</button>
+      </section>
+    </div>
+
+    <section class="panel queue-col">
+      <div class="panel-head">
+        <span class="panel-label">Transfer Queue</span>
+        <div class="row">
+          <button class="ghost" id="retryBtn" type="button">Retry</button>
+          <button class="ghost" id="clearBtn" type="button">Clear</button>
+          <button class="ghost danger" id="stopBtn" type="button">Stop</button>
+        </div>
+      </div>
+      <div id="jobs"><p class="sub-mono" style="margin:0">No active transfers.</p></div>
+    </section>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmtBytes = (b) => (b >= 1073741824 ? (b / 1073741824).toFixed(2) + " GB" : (b / 1048576).toFixed(1) + " MB");
+const PROV = { animesalt: "AnimeSalt", multimovies: "MultiMovies", prmovies: "PRMovies", desiserials: "DesiSerials", "123moviesfree": "123MoviesFree" };
+let series = null, pollTimer = null;
+const picked = new Set();
+
+async function api(m, u, b) {
+  const r = await fetch(u, { method: m, headers: b ? { "Content-Type": "application/json" } : {}, body: b ? JSON.stringify(b) : undefined });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
+  return j;
+}
+
+api("GET", "/api/info").then((i) => {
+  $("out").value = i.out || "";
+  $("ffmpegWarn").classList.toggle("hidden", !!i.ffmpeg);
+  $("ffmpegPill").textContent = i.ffmpeg ? "FFMPEG OK" : "NO FFMPEG";
+  $("ffmpegPill").className = "badge " + (i.ffmpeg ? "ok" : "warn");
+}).catch(() => {});
+
+$("url").addEventListener("input", () => $("clearInputBtn").classList.toggle("hidden", !$("url").value));
+$("clearInputBtn").onclick = () => { $("url").value = ""; $("clearInputBtn").classList.add("hidden"); $("url").focus(); };
+$("loadForm").onsubmit = (e) => { e.preventDefault(); load($("url").value.trim()); };
+
+const toggleProv = (open) => {
+  const show = open === undefined ? $("provPop").classList.contains("hidden") : open;
+  $("provPop").classList.toggle("hidden", !show);
+  $("provBtn").setAttribute("aria-expanded", String(show));
+};
+$("provBtn").onclick = (e) => { e.stopPropagation(); toggleProv(); };
+$("provCloseBtn").onclick = () => toggleProv(false);
+document.addEventListener("click", (e) => {
+  if (!$("provPop").classList.contains("hidden") && !$("provPop").contains(e.target) && e.target !== $("provBtn")) toggleProv(false);
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") toggleProv(false); });
+
+async function load(url) {
+  if (!url) return;
+  $("loadBtn").disabled = true; $("loadBtn").textContent = "Loading…"; $("loadErr").classList.add("hidden");
+  try {
+    const r = await api("POST", "/api/series", { url });
+    if (r.search) return renderResults(r.search);
+    $("results").classList.add("hidden");
+    series = r; picked.clear(); series.items.forEach((it) => picked.add(it.url));
+    renderSeries();
+  } catch (e) { $("loadErr").textContent = e.message; $("loadErr").classList.remove("hidden"); }
+  finally { $("loadBtn").disabled = false; $("loadBtn").textContent = "Load"; }
+}
+
+function renderResults(rows) {
+  const box = $("results"); box.classList.remove("hidden");
+  if (!rows.length) { box.innerHTML = `<div class="sub-mono">No matches found.</div>`; return; }
+  box.innerHTML = rows.map((r, i) => `<button type="button" class="result" data-i="${i}">${r.poster ? `<img src="${esc(r.poster)}">` : `<img alt="">`}<div><b>${esc(r.title)}</b><small>${r.type === "movie" ? "Feature" : "Series"}</small></div></button>`).join("");
+  box.querySelectorAll(".result").forEach((el) => el.onclick = () => { const r = rows[+el.dataset.i]; $("url").value = r.url; $("clearInputBtn").classList.remove("hidden"); load(r.url); });
+}
+
+function missingRanges(eps) {
+  const have = new Set(eps.map((e) => e.e));
+  const max = eps.reduce((m, e) => Math.max(m, e.e), 0);
+  const miss = [];
+  for (let i = 1; i <= max; i++) if (!have.has(i)) miss.push(i);
+  const out = [];
+  let start = null, prev = null;
+  for (const n of miss) {
+    if (start === null) { start = prev = n; }
+    else if (n === prev + 1) { prev = n; }
+    else { out.push(start === prev ? String(start) : `${start}-${prev}`); start = prev = n; }
+  }
+  if (start !== null) out.push(start === prev ? String(start) : `${start}-${prev}`);
+  return { count: miss.length, text: out.join(", ") };
+}
+
+function renderSeries() {
+  $("series").classList.remove("hidden");
+  $("sTitle").textContent = series.title;
+  const byS = {}; series.items.forEach((it) => (byS[it.s] = byS[it.s] || []).push(it));
+  const seasons = Object.keys(byS).map(Number).sort((a, b) => a - b);
+  $("sSub").textContent = [PROV[series.provider] || series.provider, series.host, series.type === "movie" ? "MOVIE" : `${seasons.length}S / ${series.items.length}EP`].filter(Boolean).join(" · ");
+  $("sWarn").textContent = series.warn || ""; $("sWarn").classList.toggle("hidden", !series.warn);
+  const box = $("seasons"); box.innerHTML = "";
+  const isMovie = series.type === "movie";
+  $("pickBtns").classList.toggle("hidden", isMovie);
+  if (!isMovie) {
+    seasons.forEach((s, idx) => {
+      const eps = byS[s], div = document.createElement("div"); div.className = "season";
+      const miss = missingRanges(eps);
+      const missHtml = miss.count ? `<span class="miss-tag" title="Missing: ${esc(miss.text)}">${miss.count} missing</span>` : "";
+      div.innerHTML = `<div class="season-head"><input type="checkbox"><b>Season ${s}</b><span class="cnt"></span>${missHtml}<span>${idx === 0 ? "−" : "+"}</span></div>${miss.count ? `<div class="miss-list hidden">Missing: ${esc(miss.text)}</div>` : ""}<div class="eps ${idx === 0 ? "" : "hidden"}"></div>`;
+      const cb = div.querySelector("input"), epsBox = div.querySelector(".eps"), tog = div.querySelector(".season-head span:last-child");
+      const missTag = div.querySelector(".miss-tag"), missList = div.querySelector(".miss-list");
+      if (missTag && missList) missTag.onclick = (ev) => { ev.stopPropagation(); missList.classList.toggle("hidden"); };
+      const sync = () => {
+        const n = eps.filter((e) => picked.has(e.url)).length;
+        cb.checked = n === eps.length; cb.indeterminate = n > 0 && n < eps.length;
+        div.querySelector(".cnt").textContent = `${n}/${eps.length}`;
+        epsBox.querySelectorAll(".ep").forEach((el, i) => el.classList.toggle("on", picked.has(eps[i].url)));
+        updateGo();
+      };
+      eps.forEach((e) => {
+        const el = document.createElement("div"); el.className = "ep"; el.textContent = "E" + String(e.e).padStart(2, "0");
+        el.onclick = () => { picked.has(e.url) ? picked.delete(e.url) : picked.add(e.url); sync(); };
+        epsBox.appendChild(el);
+      });
+      cb.onclick = (ev) => { ev.stopPropagation(); eps.forEach((e) => cb.checked ? picked.add(e.url) : picked.delete(e.url)); sync(); };
+      div.querySelector(".season-head").onclick = () => { const h = epsBox.classList.toggle("hidden"); tog.textContent = h ? "+" : "−"; };
+      div._sync = sync; box.appendChild(div); sync();
+    });
+  }
+  const heights = series.heights && series.heights.length ? series.heights : [1080];
+  $("quality").innerHTML = heights.map((h) => `<option value="${h}" ${h === 1080 ? "selected" : ""}>${h}p</option>`).join("");
+  if (!heights.includes(1080)) $("quality").selectedIndex = 0;
+  $("langs").innerHTML = series.langs && series.langs.length
+    ? series.langs.map((l) => `<label class="lang-chip"><input type="checkbox" value="${esc(l.lang)}" checked> ${esc(l.name)}</label>`).join("")
+    : `<span class="sub-mono">Muxed audio track</span>`;
+  $("langs").querySelectorAll("input").forEach((cb) => cb.onchange = updateLangs);
+  const subs = series.subs || [];
+  $("subsField").classList.toggle("hidden", !subs.length);
+  $("subs").innerHTML = subs.map((s) => `<label class="lang-chip"><input type="checkbox" value="${esc(s.lang)}" ${s.lang === "en" ? "checked" : ""}> ${esc(s.name)}</label>`).join("");
+  updateLangs(); updateGo();
+}
+
+const checkedLangs = () => [...$("langs").querySelectorAll("input:checked")].map((c) => c.value);
+const checkedSubs = () => [...$("subs").querySelectorAll("input:checked")].map((c) => c.value);
+function updateLangs() {
+  const prev = $("defLang").value, on = checkedLangs();
+  $("defLang").innerHTML = (series.langs || []).filter((l) => on.includes(l.lang)).map((l) => `<option value="${esc(l.lang)}">${esc(l.name)}</option>`).join("");
+  if (on.includes(prev)) $("defLang").value = prev; else if (on.includes("hin")) $("defLang").value = "hin"; else if (on.includes("hi")) $("defLang").value = "hi";
+  updateGo();
+}
+function updateGo() {
+  if (!series) return;
+  const n = series.items.filter((it) => picked.has(it.url)).length, noL = series.langs && series.langs.length && !checkedLangs().length;
+  $("goBtn").disabled = !n || noL;
+  $("goBtn").textContent = series.type === "movie" ? "Download" : `Queue ${n} Episode${n === 1 ? "" : "s"}`;
+}
+const setAll = (on) => { series && series.items.forEach((it) => on ? picked.add(it.url) : picked.delete(it.url)); $("seasons").querySelectorAll(".season").forEach((d) => d._sync && d._sync()); };
+$("allBtn").onclick = () => setAll(true); $("noneBtn").onclick = () => setAll(false);
+
+$("goBtn").onclick = async () => {
+  const def = $("defLang").value, langs = checkedLangs().sort((a, b) => a === def ? -1 : b === def ? 1 : 0);
+  $("goBtn").disabled = true;
+  try { await api("POST", "/api/jobs", { provider: series.provider, title: series.title, type: series.type, quality: +$("quality").value, langs, subs: checkedSubs(), subMode: $("subMux").checked ? "mux" : "sidecar", out: $("out").value, items: series.items.filter((it) => picked.has(it.url)) }); refresh(); }
+  catch (e) { alert(e.message); } finally { updateGo(); }
+};
+$("retryBtn").onclick = () => api("POST", "/api/jobs/retry", { id: "failed" }).then(refresh);
+$("clearBtn").onclick = () => api("POST", "/api/jobs/clear").then(refresh);
+$("stopBtn").onclick = () => confirm("Stop all queued & running jobs?") && api("POST", "/api/jobs/cancel", { id: "all" }).then(refresh);
+async function jobAction(a, id) { await api("POST", "/api/jobs/" + a, { id }); refresh(); }
+
+async function refresh() {
+  let list; try { list = await api("GET", "/api/jobs"); } catch (e) { return schedule(3000); }
+  const act = list.filter((j) => ["queued", "starting", "downloading", "muxing"].includes(j.status)).length;
+  $("queuePill").textContent = act ? `${act} ACTIVE` : "IDLE";
+  $("queuePill").className = "badge " + (act ? "warn" : "");
+  const box = $("jobs");
+  if (!list.length) { box.innerHTML = '<p class="sub-mono" style="margin:0">No active transfers.</p>'; return schedule(3000); }
+  box.innerHTML = list.map((j) => {
+    const on = ["starting", "downloading", "muxing"].includes(j.status);
+    let d = "";
+    if (j.status === "downloading") {
+      d = `<div class="job-meta-row"><span>${esc(j.track)} (${j.trackNo}/${j.trackCount})</span><span>${j.pct.toFixed(1)}%</span></div>` +
+        `<div class="job-meta-row"><span>${fmtBytes(j.bytes)}</span><span>${(j.speed / 1048576).toFixed(2)} MB/s</span></div>`;
+    } else if (j.status === "starting") d = "Resolving stream…";
+    else if (j.status === "muxing") d = "Muxing MKV…";
+    else if (j.status === "done") d = esc(j.file);
+    else if (j.status === "error") d = `<span style="color:var(--bad)">${esc(j.error)}</span>`;
+    const pct = j.status === "done" ? 100 : j.status === "downloading" ? ((j.trackNo - 1) + j.pct / 100) / (j.trackCount || 1) * 100 : 0;
+    const btn = (j.status === "queued" || on) ? `<button class="icon-btn" onclick="jobAction('cancel',${j.id})">✕</button>` : ["error", "cancelled"].includes(j.status) ? `<button class="icon-btn" onclick="jobAction('retry',${j.id})">↻</button>` : "";
+    return `<div class="job"><div class="job-top"><div class="job-title">${esc(j.label && j.label !== j.title ? j.title + " · " + j.label : j.title)}</div><span class="st ${j.status}">${j.status}</span>${btn}</div>${(on || j.status === "done") ? `<div class="rail ${j.status === "done" ? "done" : ""}"><i style="width:${pct.toFixed(1)}%"></i></div>` : ""}${d ? `<div class="job-meta">${d}</div>` : ""}${j.note ? `<div class="alert" style="margin-top:6px;padding:4px 8px;font-size:11.5px">${esc(j.note)}</div>` : ""}</div>`;
+  }).join("");
+  schedule(act ? 1200 : 3000);
+}
+function schedule(ms) { clearTimeout(pollTimer); pollTimer = setTimeout(refresh, ms); }
+refresh();
+</script>
+</body>
+</html>

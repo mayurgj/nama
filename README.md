@@ -17,5 +17,7 @@ https://raw.githubusercontent.com/mayurgj/nama/main/manifest.json
 | AnimeSalt | animesalt.cx | movie, tv | HI • TA • TE • EN • JA |
 | WatchAnimeWorld | watchanimeworld.one | movie, tv | HI • TA • TE • ML • BN • EN • JA |
 | MultiMovies | multimovies.wtf (rotating mirror) | movie, tv | HI • TA • TE • EN • JA |
+| PRMovies | prmovies.institute | movie, tv | HI • TA • TE • ML • BN • PA • EN |
+| DesiSerials | desi-serials.to | tv | HI |
 
 Building, testing, sorting and how the providers work: see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).

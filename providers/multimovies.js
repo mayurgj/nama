@@ -779,14 +779,24 @@ function mmFetch(url, headers) {
 }
 
 function mmTimeout(promise, ms) {
+  var id;
   return Promise.race([
     promise,
     new Promise(function (_, reject) {
-      setTimeout(function () {
+      id = setTimeout(function () {
         reject(new Error("timeout"));
       }, ms);
     }),
-  ]);
+  ]).then(
+    function (v) {
+      clearTimeout(id);
+      return v;
+    },
+    function (e) {
+      clearTimeout(id);
+      throw e;
+    }
+  );
 }
 
 // Playlist fetch with a timeout and one retry (proxy workers drop requests under load).
@@ -1148,7 +1158,11 @@ function mmVidrift(srv, ctx) {
           });
         };
       })
-    );
+    ).then(function (streams) {
+      if (streams.length) return streams;
+      var bb = em.bigbangUrl || em.bigbangFallback;
+      return bb ? mmHlsStreams([{ url: bb, label: em.lang || "" }], c) : [];
+    });
   });
 }
 
@@ -1381,7 +1395,27 @@ function mmDisguised(stream) {
     });
 }
 
+// Cineverse (modiplay.xyz): embed page -> playerFrame (/proxy.php) -> directSrc/src HLS master.
+function mmCineverse(srv, ctx) {
+  return mmFetch(srv.url, { Referer: SITE.base + "/" }).then(function (page) {
+    var pf = /id="playerFrame"[^>]+src="([^"]+)"|src="([^"]+)"[^>]+id="playerFrame"/.exec(page.text);
+    var frame = pf && (pf[1] || pf[2]).replace(/&amp;/g, "&");
+    if (!frame) throw new Error("cineverse: no playerFrame");
+    var frameUrl = namaResolveUrl(frame, page.url);
+    return mmFetch(frameUrl, { Referer: page.url }).then(function (inner) {
+      var sm = /var\s+(?:directSrc|src)\s*=\s*"((?:[^"\\]|\\.)+)"/.exec(inner.text);
+      if (!sm) throw new Error("cineverse: no stream url");
+      var master = JSON.parse('"' + sm[1] + '"');
+      var origin = namaOrigin(page.url);
+      var headers = { Referer: origin + "/", Origin: origin, "User-Agent": NAMA_UA };
+      var c = Object.assign({}, ctx, { headers: headers, host: namaHost(page.url) });
+      return mmHlsStreams([{ url: master, label: "" }], c);
+    });
+  });
+}
+
 var MM_EXTRACTORS = [
+  { test: /modiplay\./, run: mmCineverse },
   { test: /vidrift\./, run: mmVidrift },
   { test: /vidbolt\./, run: mmVidbolt },
   { test: /filmu\.|vidly\./, run: mmFilmu },
@@ -1567,7 +1601,17 @@ function getStreams(tmdbId, mediaType, season, episode) {
       return mmFindServers(base, meta);
     })
     .then(function (servers) {
-      return servers.length ? servers : mmDirectServers(meta);
+      var direct = mmDirectServers(meta);
+      if (!servers.length) return direct;
+      var have = {};
+      servers.forEach(function (s) {
+        have[String(s.name || "").toLowerCase()] = true;
+      });
+      return servers.concat(
+        direct.filter(function (d) {
+          return !have[d.name.toLowerCase()];
+        })
+      );
     })
     .then(function (servers) {
       return Promise.all(

@@ -40,6 +40,42 @@
       "enabled": true,
       "contentLanguage": ["hi", "ta", "te", "en", "ja"],
       "formats": ["m3u8", "mp4"]
+    },
+    {
+      "id": "prmovies",
+      "name": "PRMovies",
+      "description": "prmovies.institute: Hindi, Tamil, Telugu, English & Indian movies/series in 1080p and 720p HLS",
+      "version": "1.3.1",
+      "author": "nama",
+      "supportedTypes": ["movie", "tv"],
+      "filename": "providers/prmovies.js",
+      "enabled": true,
+      "contentLanguage": ["hi", "ta", "te", "ml", "bn", "pa", "en"],
+      "formats": ["m3u8"]
+    },
+    {
+      "id": "desiserials",
+      "name": "DesiSerials",
+      "description": "desi-serials.to: Indian TV serials in Hindi HLS",
+      "version": "1.3.1",
+      "author": "nama",
+      "supportedTypes": ["tv"],
+      "filename": "providers/desiserials.js",
+      "enabled": true,
+      "contentLanguage": ["hi"],
+      "formats": ["m3u8"]
+    },
+    {
+      "id": "123moviesfree",
+      "name": "123MoviesFree",
+      "description": "123moviesfree.club/en: multi-audio HI/BN/EN & Indian movies/series in 1080p and 720p MP4",
+      "version": "1.3.1",
+      "author": "nama",
+      "supportedTypes": ["movie", "tv"],
+      "filename": "providers/123moviesfree.js",
+      "enabled": true,
+      "contentLanguage": ["hi", "ta", "te", "ml", "bn", "en"],
+      "formats": ["mp4"]
     }
   ]
 }

@@ -4,12 +4,17 @@ const path = require("path");
 
 const CASES = [
   // Naruto: TMDB has 1 season of 220, the sites split it into 5 (absolute fallback).
-  { label: "Naruto S01E001", id: "46260", type: "tv", s: 1, e: 1 },
-  { label: "Naruto S01E058", id: "46260", type: "tv", s: 1, e: 58 },
-  { label: "Demon Slayer: Infinity Castle", id: "1311031", type: "movie" },
-  { label: "Your Name", id: "372058", type: "movie" },
+  { label: "Naruto S01E001", id: "46260", type: "tv", s: 1, e: 1, only: ["animesalt", "watchanimeworld", "multimovies"] },
+  { label: "Naruto S01E058", id: "46260", type: "tv", s: 1, e: 58, only: ["animesalt", "watchanimeworld", "multimovies"] },
+  { label: "Demon Slayer: Infinity Castle", id: "1311031", type: "movie", only: ["animesalt", "watchanimeworld", "multimovies"] },
+  { label: "Your Name", id: "372058", type: "movie", only: ["animesalt", "watchanimeworld", "multimovies"] },
   // Korean drama with Indian dubs; TMDB's "Dead-End Job" is "Dead End Job" on MultiMovies.
   { label: "Dead-End Job S01E01", id: "289517", type: "tv", s: 1, e: 1, only: ["multimovies"] },
+  { label: "Sacred Jewel S01E02", id: "258862", type: "tv", s: 1, e: 2, only: ["prmovies"] },
+  { label: "Bridge of Spies", id: "296098", type: "movie", only: ["prmovies", "123moviesfree"] },
+  { label: "OMG 2", id: "867591", type: "movie", only: ["123moviesfree"] },
+  { label: "Panchayat S01E01", id: "101352", type: "tv", s: 1, e: 1, only: ["123moviesfree"] },
+  { label: "Anupamaa (2026-12-14)", id: "116479", type: "tv", s: 1, e: 1, only: ["desiserials"] },
 ];
 
 const MOCK = {
@@ -17,6 +22,12 @@ const MOCK = {
   "/movie/1311031": { id: 1311031, original_language: "ja", title: "Demon Slayer: Kimetsu no Yaiba Infinity Castle", original_title: "劇場版「鬼滅の刃」無限城編 第一章 猗窩座再来", release_date: "2025-07-18" },
   "/tv/289517": { id: 289517, original_language: "ko", name: "Dead-End Job", original_name: "꿀알바", first_air_date: "2026-01-01", poster_path: "/vrDDqk9PAkIs0PQAbW5G0yhPVS3.jpg", seasons: [{ season_number: 1, episode_count: 12 }] },
   "/movie/372058": { id: 372058, original_language: "ja", title: "Your Name.", original_title: "君の名は。", release_date: "2016-08-26", poster_path: "/q719jXXEzOoYaps6babgKnONONX.jpg" },
+  "/tv/258862": { id: 258862, original_language: "ko", name: "Sacred Jewel", original_name: "신의 구슬", first_air_date: "2026-12-05", seasons: [{ season_number: 1, episode_count: 12 }] },
+  "/movie/296098": { id: 296098, original_language: "en", title: "Bridge of Spies", original_title: "Bridge of Spies", release_date: "2015-10-15" },
+  "/movie/867591": { id: 867591, original_language: "hi", title: "OMG 2", original_title: "OMG 2", release_date: "2023-08-11" },
+  "/tv/101352": { id: 101352, original_language: "hi", name: "Panchayat", original_name: "Panchayat", first_air_date: "2020-04-03", seasons: [{ season_number: 1, episode_count: 8 }] },
+  "/tv/116479": { id: 116479, original_language: "hi", name: "Anupamaa", original_name: "अनुपमा", first_air_date: "2020-07-13", seasons: [{ season_number: 1, episode_count: 1 }] },
+  "/tv/116479/season/1/episode/1": { name: "Episode 1", air_date: "2026-12-14" },
 };
 
 const realFetch = global.fetch;
@@ -77,7 +88,7 @@ function checkBadges(st) {
 }
 
 (async () => {
-  const providers = process.argv.slice(2).length ? process.argv.slice(2) : ["animesalt", "watchanimeworld", "multimovies"];
+  const providers = process.argv.slice(2).length ? process.argv.slice(2) : ["animesalt", "watchanimeworld", "multimovies", "prmovies", "desiserials", "123moviesfree"];
   let failed = 0;
   for (const p of providers) {
     const { getStreams } = require(path.join(__dirname, "..", "providers", p + ".js"));

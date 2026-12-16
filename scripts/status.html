@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NAMA // Status</title>
+<style>
+  :root {
+    --bg: #050507;
+    --panel: #0c0c10;
+    --panel-2: #121218;
+    --line: #23232c;
+    --line-hi: #3b3b49;
+    --text: #f4f1ea;
+    --muted: #8a867e;
+    --gold: #f5a623;
+    --gold-dim: rgba(245, 166, 35, 0.14);
+    --ok: #46c985;
+    --bad: #f25f5c;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.5 "Inter", system-ui, -apple-system, sans-serif;
+  }
+  .wrap {
+    max-width: 1080px; margin: 0 auto;
+    padding: 20px 14px max(56px, env(safe-area-inset-bottom));
+  }
+  header {
+    display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
+    gap: 12px; padding-bottom: 16px; margin-bottom: 18px;
+    border-bottom: 1px solid var(--line);
+  }
+  .kicker {
+    font: 700 11px/1 var(--mono); letter-spacing: 2.2px; text-transform: uppercase;
+    color: var(--gold); margin-bottom: 5px;
+  }
+  h1 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -.6px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  a.btn, button {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-height: 38px; padding: 0 14px; border-radius: 3px; text-decoration: none;
+    font: 700 11.5px/1 var(--mono); text-transform: uppercase; letter-spacing: 1px;
+    cursor: pointer; border: 1px solid var(--line); background: var(--panel); color: var(--text);
+  }
+  button.primary { background: var(--gold); color: #050507; border-color: var(--gold); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  a.btn:hover, button:not(.primary):hover { border-color: var(--gold); color: var(--gold); }
+
+  .stats {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px; margin-bottom: 18px;
+  }
+  .stat {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 4px;
+    padding: 14px 16px;
+  }
+  .stat label {
+    display: block; font: 700 10.5px/1 var(--mono); text-transform: uppercase;
+    letter-spacing: 1.4px; color: var(--muted); margin-bottom: 8px;
+  }
+  .stat b { font: 700 20px/1.1 var(--mono); color: var(--text); }
+  .stat small { display: block; margin-top: 4px; font: 500 11.5px/1 var(--mono); color: var(--muted); }
+
+  .providers { display: grid; grid-template-columns: 1fr; gap: 10px; }
+  @media (min-width: 720px) { .providers { grid-template-columns: repeat(2, 1fr); } }
+  .prov {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 4px;
+    padding: 15px 16px;
+  }
+  .prov-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+  .prov-name { font-size: 16px; font-weight: 700; }
+  .badge {
+    font: 700 10.5px/1 var(--mono); text-transform: uppercase; letter-spacing: .8px;
+    padding: 4px 8px; border: 1px solid var(--line); border-radius: 2px; color: var(--muted);
+  }
+  .badge.ok { border-color: rgba(70,201,133,.45); color: var(--ok); }
+  .badge.bad { border-color: rgba(242,95,92,.45); color: var(--bad); }
+  .prov-url { font: 500 11.5px/1.3 var(--mono); color: var(--muted); word-break: break-all; margin-bottom: 12px; }
+  .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .m { background: var(--panel-2); border: 1px solid var(--line); padding: 8px 10px; border-radius: 3px; }
+  .m span { display: block; font: 600 10px/1 var(--mono); color: var(--muted); text-transform: uppercase; margin-bottom: 4px; }
+  .m b { font: 700 13.5px/1 var(--mono); color: var(--text); }
+  .rail { height: 3px; background: var(--bg); margin-top: 10px; overflow: hidden; }
+  .rail i { display: block; height: 100%; background: var(--ok); transition: width .3s; }
+  .rail.slow i { background: var(--gold); }
+  .rail.bad i { background: var(--bad); }
+  .err { margin-top: 8px; font: 500 11.5px/1.3 var(--mono); color: var(--bad); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="kicker">PROVIDER DIAGNOSTICS</div>
+      <h1>NAMA Status</h1>
+    </div>
+    <div class="row">
+      <a class="btn" href="/">← Downloader</a>
+      <button class="primary" id="refreshBtn" type="button">Refresh</button>
+    </div>
+  </header>
+
+  <div class="stats">
+    <div class="stat"><label>Live Download Speed</label><b id="sSpeed">—</b><small id="sActive">—</small></div>
+    <div class="stat"><label>Providers Online</label><b id="sProv">—</b><small id="sChecked">Checking…</small></div>
+    <div class="stat"><label>FFmpeg</label><b id="sFfmpeg">—</b><small id="sOut">—</small></div>
+    <div class="stat"><label>Server Uptime</label><b id="sUptime">—</b><small id="sJobs">—</small></div>
+  </div>
+
+  <div id="providers" class="providers"></div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmtSpeed = (bps) => {
+  if (!bps) return "0 KB/s";
+  if (bps >= 1048576) return (bps / 1048576).toFixed(2) + " MB/s";
+  return (bps / 1024).toFixed(1) + " KB/s";
+};
+const fmtUp = (s) => {
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  return h ? `${h}h ${m}m` : m ? `${m}m ${sec}s` : `${sec}s`;
+};
+
+async function loadStatus() {
+  const btn = $("refreshBtn");
+  btn.disabled = true;
+  btn.textContent = "Probing…";
+  try {
+    const r = await fetch("/api/status");
+    const d = await r.json();
+    $("sSpeed").textContent = fmtSpeed(d.jobs.speedBps);
+    $("sActive").textContent = `${d.jobs.active} active · ${d.jobs.queued} queued`;
+    const up = d.providers.filter((p) => p.ok).length;
+    $("sProv").textContent = `${up} / ${d.providers.length}`;
+    $("sChecked").textContent = "Updated " + new Date().toLocaleTimeString();
+    $("sFfmpeg").textContent = d.ffmpeg ? "READY" : "MISSING";
+    $("sOut").textContent = d.out;
+    $("sUptime").textContent = fmtUp(d.uptimeSec);
+    $("sJobs").textContent = `${d.jobs.done} done · ${d.jobs.error} error`;
+
+    const maxSpeed = Math.max(1, ...d.providers.map((p) => p.speedBps || 0));
+    $("providers").innerHTML = d.providers.map((p) => {
+      const pct = p.ok ? Math.max(8, Math.round((p.speedBps / maxSpeed) * 100)) : 100;
+      const railCls = !p.ok ? "bad" : p.latencyMs > 2500 ? "slow" : "";
+      return `
+        <div class="prov">
+          <div class="prov-top">
+            <div class="prov-name">${esc(p.name)}</div>
+            <span class="badge ${p.ok ? "ok" : "bad"}">${p.ok ? "ONLINE " + p.status : "DOWN"}</span>
+          </div>
+          <div class="prov-url">${esc(p.url)}</div>
+          <div class="metrics">
+            <div class="m"><span>Speed</span><b>${p.ok ? fmtSpeed(p.speedBps) : "—"}</b></div>
+            <div class="m"><span>Latency</span><b>${p.latencyMs} ms</b></div>
+            <div class="m"><span>Payload</span><b>${p.bytes ? (p.bytes / 1024).toFixed(1) + " KB" : "—"}</b></div>
+          </div>
+          <div class="rail ${railCls}"><i style="width:${pct}%"></i></div>
+          ${p.error ? `<div class="err">${esc(p.error)}</div>` : ""}
+        </div>
+      `;
+    }).join("");
+  } catch (e) {
+    $("sChecked").textContent = "Failed: " + e.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Refresh";
+  }
+}
+
+$("refreshBtn").onclick = loadStatus;
+loadStatus();
+</script>
+</body>
+</html>
