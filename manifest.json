@@ -76,6 +76,42 @@
       "enabled": true,
       "contentLanguage": ["hi", "ta", "te", "ml", "bn", "en"],
       "formats": ["mp4"]
+    },
+    {
+      "id": "m2box",
+      "name": "M2Box",
+      "description": "m2box.org: multi-audio HI/TA/TE/ML/KN/EN movies/series in 1080p and 720p MP4",
+      "version": "1.3.1",
+      "author": "nama",
+      "supportedTypes": ["movie", "tv"],
+      "filename": "providers/m2box.js",
+      "enabled": true,
+      "contentLanguage": ["hi", "ta", "te", "ml", "kn", "bn", "en"],
+      "formats": ["mp4"]
+    },
+    {
+      "id": "4kporno",
+      "name": "4KPorno",
+      "description": "4kporno.xxx: direct MP4 videos up to 2160p",
+      "version": "1.3.1",
+      "author": "nama",
+      "supportedTypes": ["movie"],
+      "filename": "providers/4kporno.js",
+      "enabled": true,
+      "contentLanguage": ["en"],
+      "formats": ["mp4"]
+    },
+    {
+      "id": "pornototale",
+      "name": "PornoTotale",
+      "description": "pornototale.com: direct MP4 videos up to 1080p",
+      "version": "1.3.1",
+      "author": "nama",
+      "supportedTypes": ["movie"],
+      "filename": "providers/pornototale.js",
+      "enabled": true,
+      "contentLanguage": ["en"],
+      "formats": ["mp4"]
     }
   ]
 }

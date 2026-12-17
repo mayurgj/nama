@@ -17,23 +17,57 @@ const core = require("./lib/core");
 
 const PORT = +process.env.PORT || 8888;
 const HOST = process.env.HOST || "127.0.0.1";
-const PARALLEL = Math.max(1, +process.env.NAMA_PARALLEL || 1); // episodes at a time
+let parallel = Math.max(1, Math.min(10, +process.env.NAMA_PARALLEL || 1)); // episodes at a time
 const SEG_JOBS = Math.max(1, +process.env.NAMA_JOBS || 8); // segments at a time per track
 const SITE = { name: "AnimeSalt", base: "https://animesalt.cx" };
 const ALLOWED_HOSTS = ["animesalt.cx", "www.animesalt.cx"];
 const MM_KEY = /^mm:(movie\/(\d+)|tv\/(\d+)\/(\d+)\/(\d+))$/; // job key for a MultiMovies item
 const M123_KEY = /^m123:([^\/]+)\/(\d+)\/(\d+)$/; // job key for a 123MoviesFree item
+const M2B_KEY = /^m2b:([^\/]+)\/(\d+)\/(\d+)$/; // job key for an M2Box item
 
 const phoneDownloads = path.join(os.homedir(), "storage", "downloads");
 const DEFAULT_OUT = fs.existsSync(phoneDownloads)
   ? path.join(phoneDownloads, "NAMA")
   : path.join(__dirname, "..", "downloads");
+let defaultOut = DEFAULT_OUT;
 
 const nama = core.loadBundle({ provider: "animesalt", needTmdb: false });
 const mm = core.loadBundle({ provider: "multimovies", needTmdb: false });
 const pr = core.loadBundle({ provider: "prmovies", needTmdb: false });
 const ds = core.loadBundle({ provider: "desiserials", needTmdb: false });
 const m123 = core.loadBundle({ provider: "123moviesfree", needTmdb: false });
+const m2b = core.loadBundle({ provider: "m2box", needTmdb: false });
+const k4 = core.loadBundle({ provider: "4kporno", needTmdb: false });
+const pt = core.loadBundle({ provider: "pornototale", needTmdb: false });
+
+const WEFEED_PROVIDERS = {
+  "123moviesfree": {
+    id: "123moviesfree",
+    name: "123MoviesFree",
+    prefix: "m123",
+    keyRe: M123_KEY,
+    origin: "https://123moviesfree.club",
+    refererBase: "https://123moviesfree.club/en/movies/",
+    bundle: m123,
+    ensureToken: "m123EnsureToken",
+    apiJson: "m123ApiJson",
+    pickDubs: "m123PickDubs",
+    fetchDubStreams: "m123FetchDubStreams",
+  },
+  m2box: {
+    id: "m2box",
+    name: "M2Box",
+    prefix: "m2b",
+    keyRe: M2B_KEY,
+    origin: "https://m2box.org",
+    refererBase: "https://m2box.org/movies/",
+    bundle: m2b,
+    ensureToken: "m2bEnsureToken",
+    apiJson: "m2bApiJson",
+    pickDubs: "m2bPickDubs",
+    fetchDubStreams: "m2bFetchDubStreams",
+  },
+};
 
 // ---- site ----
 
@@ -181,11 +215,11 @@ async function loadDesiSerials(raw) {
   return { provider: "desiserials", title, type: "tv", items, heights: heights.length ? heights : [480], langs: [{ lang: "hi", name: "Hindi" }], host: "flow.tvlogy.to" };
 }
 
-async function m123FetchCaptions(detailPath, subjectId, se, ep, token) {
+async function weFeedFetchCaptions(cfg, detailPath, subjectId, se, ep, token) {
   try {
     const url =
       `https://h5-api.aoneroom.com/wefeed-h5api-bff/subject/download?subjectId=${encodeURIComponent(subjectId)}&se=${se}&ep=${ep}&detailPath=${encodeURIComponent(detailPath)}`;
-    const dl = await m123.m123ApiJson(url, token, { headers: { Referer: `https://123moviesfree.club/en/movies/${detailPath}` } });
+    const dl = await cfg.bundle[cfg.apiJson](url, token, { headers: { Referer: cfg.refererBase + detailPath } });
     const caps = (dl && dl.data && dl.data.captions) || [];
     const seen = {};
     return caps
@@ -200,7 +234,7 @@ async function m123FetchCaptions(detailPath, subjectId, se, ep, token) {
   }
 }
 
-async function load123MoviesFree(raw) {
+async function loadWeFeed(cfg, raw) {
   let u;
   try {
     u = new URL(String(raw).trim());
@@ -209,13 +243,14 @@ async function load123MoviesFree(raw) {
   }
   const detailPath = u.pathname.replace(/\/+$/, "").split("/").pop();
   if (!detailPath) throw new Error("cannot extract detailPath from " + raw);
-  const token = await m123.m123EnsureToken();
-  const detail = await m123.m123ApiJson(
-    "https://123moviesfree.club/wefeed-h5api-bff/detail?detailPath=" + encodeURIComponent(detailPath),
+  const b = cfg.bundle;
+  const token = await b[cfg.ensureToken]();
+  const detail = await b[cfg.apiJson](
+    cfg.origin + "/wefeed-h5api-bff/detail?detailPath=" + encodeURIComponent(detailPath),
     token
   );
   const subject = detail && detail.data && detail.data.subject;
-  if (!subject) throw new Error("title not found on 123MoviesFree");
+  if (!subject) throw new Error("title not found on " + cfg.name);
   const seasons = (detail.data && detail.data.resource && detail.data.resource.seasons) || [];
   const isTv = subject.subjectType === 2 || seasons.some((s) => s.se > 0);
   const title = String(subject.title || detailPath)
@@ -232,28 +267,28 @@ async function load123MoviesFree(raw) {
         const epNums = s.allEp
           ? String(s.allEp).split(",").map((x) => parseInt(x.trim(), 10)).filter((n) => n > 0)
           : Array.from({ length: s.maxEp }, (_, i) => i + 1);
-        epNums.forEach((e) => items.push({ s: s.se, e, url: `m123:${detailPath}/${s.se}/${e}` }));
+        epNums.forEach((e) => items.push({ s: s.se, e, url: `${cfg.prefix}:${detailPath}/${s.se}/${e}` }));
       });
-    if (!items.length) items.push({ s: 1, e: 1, url: `m123:${detailPath}/1/1` });
+    if (!items.length) items.push({ s: 1, e: 1, url: `${cfg.prefix}:${detailPath}/1/1` });
   } else {
-    items.push({ s: 0, e: 0, url: `m123:${detailPath}/0/0` });
+    items.push({ s: 0, e: 0, url: `${cfg.prefix}:${detailPath}/0/0` });
   }
-  const dubs = m123.m123PickDubs(detail, subject);
+  const dubs = b[cfg.pickDubs](detail, subject);
   const probes = [items[0], items[1], items[items.length - 1]].filter((x, i, a) => x && a.indexOf(x) === i);
   let streams = [];
   let probed = probes[0] || items[0];
   let workingDubs = [];
   for (const p of probes) {
     const probeMeta = { type: isTv ? "tv" : "movie", title, season: p.s, episode: p.e };
-    const groups = await Promise.all(dubs.map((d) => m123.m123FetchDubStreams(d, probeMeta, token)));
-    streams = m123.namaSortStreams(groups.flat());
+    const groups = await Promise.all(dubs.map((d) => b[cfg.fetchDubStreams](d, probeMeta, token)));
+    streams = b.namaSortStreams(groups.flat());
     if (streams.length) {
       probed = p;
       workingDubs = dubs.filter((_, i) => groups[i] && groups[i].length);
       break;
     }
   }
-  const caps = await m123FetchCaptions(detailPath, subject.subjectId, probed.s, probed.e, token);
+  const caps = await weFeedFetchCaptions(cfg, detailPath, subject.subjectId, probed.s, probed.e, token);
   const subs = caps.map((c) => ({ lang: c.lang, name: c.name }));
   const seasonHeights = [...new Set(seasons.flatMap((s) => (s.resolutions || []).map((r) => r.resolution)).filter((h) => h >= 720))].sort((a, b) => b - a);
   const heights = streams.length
@@ -261,14 +296,47 @@ async function load123MoviesFree(raw) {
     : seasonHeights.length ? seasonHeights : [1080, 720];
   const langDubs = workingDubs.length ? workingDubs : dubs;
   const langs = langDubs
-    .map((d) => ({ lang: d.iso, name: m123.namaLangFull(d.iso) }))
+    .map((d) => ({ lang: d.iso, name: b.namaLangFull(d.iso) }))
     .filter((l, i, arr) => l.lang && arr.findIndex((x) => x.lang === l.lang) === i);
-  const host = streams.length ? streams[0].size.split("\n").pop().replace(/^\S+\s*123MoviesFree\s*\|\s*/i, "") : "aoneroom";
+  const hostRe = new RegExp("^\\S+\\s*" + cfg.name + "\\s*\\|\\s*", "i");
+  const host = streams.length ? streams[0].size.split("\n").pop().replace(hostRe, "") : "aoneroom";
   const warn = streams.length ? "" : "Sampled episodes had no stream; other episodes may still work.";
-  return { provider: "123moviesfree", title, type: isTv ? "tv" : "movie", items, heights, langs, subs, host, warn };
+  return { provider: cfg.id, title, type: isTv ? "tv" : "movie", items, heights, langs, subs, host, warn };
 }
 
-// What the input names: an AnimeSalt link, a PRMovies link, a DesiSerials link, a 123MoviesFree link, a MultiMovies or TMDB title, or search words.
+async function load4KPorno(raw) {
+  let u;
+  try {
+    u = new URL(String(raw).trim());
+  } catch (e) {
+    throw new Error("not a valid link");
+  }
+  const pageUrl = u.href;
+  const html = await k4.k4FetchText(pageUrl);
+  const title = k4.k4ExtractTitle(html, u.pathname);
+  const streams = await k4.k4ResolveUrl(pageUrl, { type: "movie", title });
+  if (!streams.length) throw new Error("no working stream on " + pageUrl);
+  const heights = [...new Set(streams.map((s) => parseInt(s.name, 10)).filter(Boolean))].sort((a, b) => b - a);
+  return { provider: "4kporno", title, type: "movie", items: [{ s: 0, e: 0, url: pageUrl }], heights: heights.length ? heights : [2160, 1080, 720], langs: [], host: u.hostname };
+}
+
+async function loadPornoTotale(raw) {
+  let u;
+  try {
+    u = new URL(String(raw).trim());
+  } catch (e) {
+    throw new Error("not a valid link");
+  }
+  const pageUrl = u.href;
+  const html = await pt.ptFetchText(pageUrl);
+  const title = pt.ptExtractTitle(html, u.pathname);
+  const streams = await pt.ptResolveUrl(pageUrl, { type: "movie", title });
+  if (!streams.length) throw new Error("no working stream on " + pageUrl);
+  const heights = [...new Set(streams.map((s) => parseInt(s.name, 10)).filter(Boolean))].sort((a, b) => b - a);
+  return { provider: "pornototale", title, type: "movie", items: [{ s: 0, e: 0, url: pageUrl }], heights: heights.length ? heights : [1080, 720], langs: [], host: u.hostname };
+}
+
+// What the input names: an AnimeSalt link, a PRMovies link, a DesiSerials link, a 123MoviesFree link, a 4KPorno link, a PornoTotale link, a MultiMovies or TMDB title, or search words.
 async function loadSeries(raw) {
   const text = String(raw || "").trim();
   if (!text) throw new Error("paste a link or type a title");
@@ -279,7 +347,10 @@ async function loadSeries(raw) {
   if (u && ALLOWED_HOSTS.includes(u.hostname)) return loadAnimeSalt(text);
   if (u && /prmovies/i.test(u.hostname)) return loadPRMovies(text);
   if (u && /desi-serials/i.test(u.hostname)) return loadDesiSerials(text);
-  if (u && /123moviesfree/i.test(u.hostname)) return load123MoviesFree(text);
+  if (u && /123moviesfree/i.test(u.hostname)) return loadWeFeed(WEFEED_PROVIDERS["123moviesfree"], text);
+  if (u && /m2box/i.test(u.hostname)) return loadWeFeed(WEFEED_PROVIDERS.m2box, text);
+  if (u && /4kporno/i.test(u.hostname)) return load4KPorno(text);
+  if (u && /pornototale/i.test(u.hostname)) return loadPornoTotale(text);
   needTmdb();
   if (u && /(^|\.)themoviedb\.org$/.test(u.hostname)) {
     const m = /^\/(tv|movie)\/(\d+)/.exec(u.pathname);
@@ -414,7 +485,7 @@ const jobs = [];
 
 function addJobs(body) {
   const title = core.safeName(body.title || "Download");
-  const out = path.resolve(String(body.out || DEFAULT_OUT).replace(/^~(?=$|\/)/, os.homedir()));
+  const out = path.resolve(String(body.out || defaultOut).replace(/^~(?=$|\/)/, os.homedir()));
   const quality = +body.quality || 1080;
   const langs = Array.isArray(body.langs) ? body.langs.map(String) : [];
   const subs = Array.isArray(body.subs) ? body.subs.map(String) : [];
@@ -430,15 +501,29 @@ function addJobs(body) {
           ? "desiserials"
           : body.provider === "123moviesfree"
             ? "123moviesfree"
-            : "animesalt";
+            : body.provider === "m2box"
+              ? "m2box"
+              : body.provider === "4kporno"
+                ? "4kporno"
+                : body.provider === "pornototale"
+                  ? "pornototale"
+                  : "animesalt";
   for (const it of items) {
     let url;
     if (provider === "multimovies") {
       url = String(it.url);
       if (!MM_KEY.test(url)) throw new Error("bad MultiMovies item " + url);
-    } else if (provider === "123moviesfree") {
+    } else if (WEFEED_PROVIDERS[provider]) {
       url = String(it.url);
-      if (!M123_KEY.test(url)) throw new Error("bad 123MoviesFree item " + url);
+      if (!WEFEED_PROVIDERS[provider].keyRe.test(url)) throw new Error("bad " + WEFEED_PROVIDERS[provider].name + " item " + url);
+    } else if (provider === "4kporno") {
+      const ku = new URL(String(it.url));
+      if (!/4kporno/i.test(ku.hostname)) throw new Error("bad 4KPorno link " + it.url);
+      url = ku.href;
+    } else if (provider === "pornototale") {
+      const pu2 = new URL(String(it.url));
+      if (!/pornototale/i.test(pu2.hostname)) throw new Error("bad PornoTotale link " + it.url);
+      url = pu2.href;
     } else if (provider === "prmovies") {
       const pu = new URL(String(it.url));
       if (!/prmovies/i.test(pu.hostname)) throw new Error("bad PRMovies link " + it.url);
@@ -484,7 +569,7 @@ function addJobs(body) {
 
 let running = 0;
 function pump() {
-  while (running < PARALLEL) {
+  while (running < parallel) {
     const job = jobs.find((j) => j.status === "queued");
     if (!job) return;
     running++;
@@ -536,28 +621,29 @@ async function desiSerialsCandidates(job) {
   });
 }
 
-async function m123Candidates(job) {
-  const m = M123_KEY.exec(job.url);
-  if (!m) throw new Error("bad 123MoviesFree key " + job.url);
+async function weFeedCandidates(cfg, job) {
+  const m = cfg.keyRe.exec(job.url);
+  if (!m) throw new Error("bad " + cfg.name + " key " + job.url);
   const detailPath = m[1];
   const season = +m[2];
   const episode = +m[3];
-  const token = await m123.m123EnsureToken();
-  const detail = await m123.m123ApiJson(
-    "https://123moviesfree.club/wefeed-h5api-bff/detail?detailPath=" + encodeURIComponent(detailPath),
+  const b = cfg.bundle;
+  const token = await b[cfg.ensureToken]();
+  const detail = await b[cfg.apiJson](
+    cfg.origin + "/wefeed-h5api-bff/detail?detailPath=" + encodeURIComponent(detailPath),
     token
   );
   const subject = detail && detail.data && detail.data.subject;
-  if (!subject) throw new Error("title not found on 123MoviesFree");
-  const dubs = m123.m123PickDubs(detail, subject);
+  if (!subject) throw new Error("title not found on " + cfg.name);
+  const dubs = b[cfg.pickDubs](detail, subject);
   const meta = { type: job.movie ? "movie" : "tv", title: job.title, season, episode };
   const [groups, caps] = await Promise.all([
-    Promise.all(dubs.map((d) => m123.m123FetchDubStreams(d, meta, token))),
-    job.subs && job.subs.length ? m123FetchCaptions(detailPath, subject.subjectId, season, episode, token) : Promise.resolve([]),
+    Promise.all(dubs.map((d) => b[cfg.fetchDubStreams](d, meta, token))),
+    job.subs && job.subs.length ? weFeedFetchCaptions(cfg, detailPath, subject.subjectId, season, episode, token) : Promise.resolve([]),
   ]);
-  const streams = m123.namaSortStreams(groups.flat());
+  const streams = b.namaSortStreams(groups.flat());
   const ranked = await core.rankStreams(streams, job.quality);
-  if (!ranked.length) throw new Error("no working stream on 123MoviesFree");
+  if (!ranked.length) throw new Error("no working stream on " + cfg.name);
   const wantedSubs = job.subs && job.subs.length ? caps.filter((s) => job.subs.includes(s.lang)) : [];
   // Build lowest-resolution MP4 map per language so multi-language selections can mux extra audio tracks.
   const byLang = {};
@@ -565,7 +651,7 @@ async function m123Candidates(job) {
     const list = groups[i] || [];
     if (!list.length || byLang[d.iso.toLowerCase()]) return;
     const sorted = list.slice().sort((a, b) => (parseInt(a.name, 10) || 9999) - (parseInt(b.name, 10) || 9999));
-    byLang[d.iso.toLowerCase()] = { lang: d.iso.toLowerCase(), name: m123.namaLangFull(d.iso), url: sorted[0].url };
+    byLang[d.iso.toLowerCase()] = { lang: d.iso.toLowerCase(), name: b.namaLangFull(d.iso), url: sorted[0].url };
   });
   return ranked.map((c) => {
     const primary = (c.parts.audios[0] && c.parts.audios[0].lang) || "";
@@ -575,6 +661,20 @@ async function m123Candidates(job) {
       .map((l) => byLang[l]);
     return { ...c.parts, headers: c.stream.headers || {}, subs: wantedSubs, extraAudios };
   });
+}
+
+async function k4Candidates(job) {
+  const streams = await k4.k4ResolveUrl(job.url, { type: "movie", title: job.title });
+  const ranked = await core.rankStreams(streams, job.quality);
+  if (!ranked.length) throw new Error("no working stream on " + job.url);
+  return ranked.map((c) => ({ ...c.parts, headers: c.stream.headers || {} }));
+}
+
+async function ptCandidates(job) {
+  const streams = await pt.ptResolveUrl(job.url, { type: "movie", title: job.title });
+  const ranked = await core.rankStreams(streams, job.quality);
+  if (!ranked.length) throw new Error("no working stream on " + job.url);
+  return ranked.map((c) => ({ ...c.parts, headers: c.stream.headers || {} }));
 }
 
 async function runJob(job) {
@@ -587,9 +687,13 @@ async function runJob(job) {
         ? await prMoviesCandidates(job)
         : job.provider === "desiserials"
           ? await desiSerialsCandidates(job)
-          : job.provider === "123moviesfree"
-            ? await m123Candidates(job)
-            : await animeSaltCandidates(job);
+          : WEFEED_PROVIDERS[job.provider]
+            ? await weFeedCandidates(WEFEED_PROVIDERS[job.provider], job)
+            : job.provider === "4kporno"
+              ? await k4Candidates(job)
+              : job.provider === "pornototale"
+                ? await ptCandidates(job)
+                : await animeSaltCandidates(job);
   const parts = [...new Set(cands.map((c) => c.part).filter(Boolean))];
   if (parts.length > 1) {
     for (const part of parts) {
@@ -771,6 +875,9 @@ const STATUS_TARGETS = [
     url: "https://123moviesfree.club/en",
     headers: { Cookie: "123Movies_i18n_lang=en", "Accept-Language": "en-US,en;q=0.9" },
   },
+  { id: "m2box", name: "M2Box", url: "https://m2box.org/" },
+  { id: "4kporno", name: "4KPorno", url: "https://www.4kporno.xxx/" },
+  { id: "pornototale", name: "PornoTotale", url: "https://pornototale.com/" },
 ];
 
 async function probeProvider(target) {
@@ -826,7 +933,7 @@ async function getStatus() {
   return {
     uptimeSec: Math.round(process.uptime()),
     ffmpeg: core.hasFfmpeg(),
-    out: DEFAULT_OUT,
+    out: defaultOut,
     jobs: summary,
     providers,
   };
@@ -835,7 +942,14 @@ async function getStatus() {
 const routes = {
   "GET /": (req, res) => send(res, 200, fs.readFileSync(path.join(__dirname, "app.html"), "utf8"), "text/html; charset=utf-8"),
   "GET /status": (req, res) => send(res, 200, fs.readFileSync(path.join(__dirname, "status.html"), "utf8"), "text/html; charset=utf-8"),
-  "GET /api/info": () => ({ ffmpeg: core.hasFfmpeg(), out: DEFAULT_OUT, parallel: PARALLEL }),
+  "GET /api/info": () => ({ ffmpeg: core.hasFfmpeg(), out: defaultOut, parallel }),
+  "POST /api/settings": async (req) => {
+    const body = await readJson(req);
+    if (body.out && String(body.out).trim()) defaultOut = String(body.out).trim();
+    if (body.parallel !== undefined) parallel = Math.max(1, Math.min(10, Math.round(+body.parallel) || 1));
+    pump();
+    return { out: defaultOut, parallel };
+  },
   "GET /api/status": () => getStatus(),
   "POST /api/series": async (req) => loadSeries((await readJson(req)).url),
   "POST /api/jobs": async (req) => ({ added: addJobs(await readJson(req)) }),

@@ -11,9 +11,9 @@ const CASES = [
   // Korean drama with Indian dubs; TMDB's "Dead-End Job" is "Dead End Job" on MultiMovies.
   { label: "Dead-End Job S01E01", id: "289517", type: "tv", s: 1, e: 1, only: ["multimovies"] },
   { label: "Sacred Jewel S01E02", id: "258862", type: "tv", s: 1, e: 2, only: ["prmovies"] },
-  { label: "Bridge of Spies", id: "296098", type: "movie", only: ["prmovies", "123moviesfree"] },
-  { label: "OMG 2", id: "867591", type: "movie", only: ["123moviesfree"] },
-  { label: "Panchayat S01E01", id: "101352", type: "tv", s: 1, e: 1, only: ["123moviesfree"] },
+  { label: "Bridge of Spies", id: "296098", type: "movie", only: ["prmovies", "123moviesfree", "m2box"] },
+  { label: "OMG 2", id: "867591", type: "movie", only: ["123moviesfree", "m2box"] },
+  { label: "Panchayat S01E01", id: "101352", type: "tv", s: 1, e: 1, only: ["123moviesfree", "m2box"] },
   { label: "Anupamaa (2026-12-14)", id: "116479", type: "tv", s: 1, e: 1, only: ["desiserials"] },
 ];
 
@@ -88,7 +88,7 @@ function checkBadges(st) {
 }
 
 (async () => {
-  const providers = process.argv.slice(2).length ? process.argv.slice(2) : ["animesalt", "watchanimeworld", "multimovies", "prmovies", "desiserials", "123moviesfree"];
+  const providers = process.argv.slice(2).length ? process.argv.slice(2) : ["animesalt", "watchanimeworld", "multimovies", "prmovies", "desiserials", "123moviesfree", "m2box"];
   let failed = 0;
   for (const p of providers) {
     const { getStreams } = require(path.join(__dirname, "..", "providers", p + ".js"));

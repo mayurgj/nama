@@ -1,0 +1,395 @@
+// M2Box (m2box.org): WeFeed / aoneroom MP4 streams with X-Request-Lang=en.
+var SITE = { name: "M2Box", base: "https://m2box.org" };
+var M2B_ORIGIN = "https://m2box.org";
+var M2B_API = "https://h5-api.aoneroom.com";
+var M2B_TOKEN_TTL_MS = 30 * 60 * 1000;
+var m2bTokenCache = { token: "", expiresAt: 0 };
+
+// Pure-JS RFC 1321 MD5 for X-Client-Token (Hermes has no Node crypto).
+function m2bMd5(str) {
+  function rl(v, s) {
+    return (v << s) | (v >>> (32 - s));
+  }
+  function add(x, y) {
+    var l = (x & 0xffff) + (y & 0xffff);
+    var m = (x >> 16) + (y >> 16) + (l >> 16);
+    return (m << 16) | (l & 0xffff);
+  }
+  function cmn(q, a, b, x, s, t) {
+    return add(rl(add(add(a, q), add(x, t)), s), b);
+  }
+  function ff(a, b, c, d, x, s, t) {
+    return cmn((b & c) | (~b & d), a, b, x, s, t);
+  }
+  function gg(a, b, c, d, x, s, t) {
+    return cmn((b & d) | (c & ~d), a, b, x, s, t);
+  }
+  function hh(a, b, c, d, x, s, t) {
+    return cmn(b ^ c ^ d, a, b, x, s, t);
+  }
+  function ii(a, b, c, d, x, s, t) {
+    return cmn(c ^ (b | ~d), a, b, x, s, t);
+  }
+  var n = str.length;
+  var words = [];
+  for (var i = 0; i < n; i++) {
+    words[i >> 2] = (words[i >> 2] || 0) | ((str.charCodeAt(i) & 0xff) << ((i % 4) * 8));
+  }
+  words[n >> 2] = (words[n >> 2] || 0) | (0x80 << ((n % 4) * 8));
+  var len = (((n + 8) >>> 6) + 1) * 16;
+  while (words.length < len) words.push(0);
+  words[len - 2] = n * 8;
+  var a = 1732584193;
+  var b = -271733879;
+  var c = -1732584194;
+  var d = 271733878;
+  for (var k = 0; k < len; k += 16) {
+    var oa = a, ob = b, oc = c, od = d;
+    a = ff(a, b, c, d, words[k + 0], 7, -680876936);
+    d = ff(d, a, b, c, words[k + 1], 12, -389564586);
+    c = ff(c, d, a, b, words[k + 2], 17, 606105819);
+    b = ff(b, c, d, a, words[k + 3], 22, -1044525330);
+    a = ff(a, b, c, d, words[k + 4], 7, -176418897);
+    d = ff(d, a, b, c, words[k + 5], 12, 1200080426);
+    c = ff(c, d, a, b, words[k + 6], 17, -1473231341);
+    b = ff(b, c, d, a, words[k + 7], 22, -45705983);
+    a = ff(a, b, c, d, words[k + 8], 7, 1770035416);
+    d = ff(d, a, b, c, words[k + 9], 12, -1958414417);
+    c = ff(c, d, a, b, words[k + 10], 17, -42063);
+    b = ff(b, c, d, a, words[k + 11], 22, -1990404162);
+    a = ff(a, b, c, d, words[k + 12], 7, 1804603682);
+    d = ff(d, a, b, c, words[k + 13], 12, -40341101);
+    c = ff(c, d, a, b, words[k + 14], 17, -1502002290);
+    b = ff(b, c, d, a, words[k + 15], 22, 1236535329);
+    a = gg(a, b, c, d, words[k + 1], 5, -165796510);
+    d = gg(d, a, b, c, words[k + 6], 9, -1069501632);
+    c = gg(c, d, a, b, words[k + 11], 14, 643717713);
+    b = gg(b, c, d, a, words[k + 0], 20, -373897302);
+    a = gg(a, b, c, d, words[k + 5], 5, -701558691);
+    d = gg(d, a, b, c, words[k + 10], 9, 38016083);
+    c = gg(c, d, a, b, words[k + 15], 14, -660478335);
+    b = gg(b, c, d, a, words[k + 4], 20, -405537848);
+    a = gg(a, b, c, d, words[k + 9], 5, 568446438);
+    d = gg(d, a, b, c, words[k + 14], 9, -1019803690);
+    c = gg(c, d, a, b, words[k + 3], 14, -187363961);
+    b = gg(b, c, d, a, words[k + 8], 20, 1163531501);
+    a = gg(a, b, c, d, words[k + 13], 5, -1444681467);
+    d = gg(d, a, b, c, words[k + 2], 9, -51403784);
+    c = gg(c, d, a, b, words[k + 7], 14, 1735328473);
+    b = gg(b, c, d, a, words[k + 12], 20, -1926607734);
+    a = hh(a, b, c, d, words[k + 5], 4, -378558);
+    d = hh(d, a, b, c, words[k + 8], 11, -2022574463);
+    c = hh(c, d, a, b, words[k + 11], 16, 1839030562);
+    b = hh(b, c, d, a, words[k + 14], 23, -35309556);
+    a = hh(a, b, c, d, words[k + 1], 4, -1530992060);
+    d = hh(d, a, b, c, words[k + 4], 11, 1272893353);
+    c = hh(c, d, a, b, words[k + 7], 16, -155497632);
+    b = hh(b, c, d, a, words[k + 10], 23, -1094730640);
+    a = hh(a, b, c, d, words[k + 13], 4, 681279174);
+    d = hh(d, a, b, c, words[k + 0], 11, -358537222);
+    c = hh(c, d, a, b, words[k + 3], 16, -722521979);
+    b = hh(b, c, d, a, words[k + 6], 23, 76029189);
+    a = hh(a, b, c, d, words[k + 9], 4, -640364487);
+    d = hh(d, a, b, c, words[k + 12], 11, -421815835);
+    c = hh(c, d, a, b, words[k + 15], 16, 530742520);
+    b = hh(b, c, d, a, words[k + 2], 23, -995338651);
+    a = ii(a, b, c, d, words[k + 0], 6, -198630844);
+    d = ii(d, a, b, c, words[k + 7], 10, 1126891415);
+    c = ii(c, d, a, b, words[k + 14], 15, -1416354905);
+    b = ii(b, c, d, a, words[k + 5], 21, -57434055);
+    a = ii(a, b, c, d, words[k + 12], 6, 1700485571);
+    d = ii(d, a, b, c, words[k + 3], 10, -1894986606);
+    c = ii(c, d, a, b, words[k + 10], 15, -1051523);
+    b = ii(b, c, d, a, words[k + 1], 21, -2054922799);
+    a = ii(a, b, c, d, words[k + 8], 6, 1873313359);
+    d = ii(d, a, b, c, words[k + 15], 10, -30611744);
+    c = ii(c, d, a, b, words[k + 6], 15, -1560198380);
+    b = ii(b, c, d, a, words[k + 13], 21, 1309151649);
+    a = ii(a, b, c, d, words[k + 4], 6, -145523070);
+    d = ii(d, a, b, c, words[k + 11], 10, -1120210379);
+    c = ii(c, d, a, b, words[k + 2], 15, 718787259);
+    b = ii(b, c, d, a, words[k + 9], 21, -343485551);
+    a = add(a, oa);
+    b = add(b, ob);
+    c = add(c, oc);
+    d = add(d, od);
+  }
+  var hex = "";
+  var arr = [a, b, c, d];
+  for (var j = 0; j < 4; j++) {
+    for (var m = 0; m < 4; m++) {
+      var byte = (arr[j] >>> (m * 8)) & 0xff;
+      hex += (byte < 16 ? "0" : "") + byte.toString(16);
+    }
+  }
+  return hex;
+}
+
+function m2bClientToken() {
+  var ts = Math.floor(Date.now() / 1000);
+  var rev = String(ts).split("").reverse().join("");
+  return ts + "," + m2bMd5(rev);
+}
+
+function m2bBaseHeaders(extra) {
+  return Object.assign(
+    {
+      "User-Agent": NAMA_UA,
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "Accept-Language": "en-US,en;q=0.9",
+      "X-Request-Lang": "en",
+      "X-Client-Info": JSON.stringify({ timezone: "Asia/Kolkata" }),
+      Referer: SITE.base + "/",
+      Origin: M2B_ORIGIN,
+    },
+    extra || {}
+  );
+}
+
+function m2bEnsureToken() {
+  if (m2bTokenCache.token && Date.now() < m2bTokenCache.expiresAt) {
+    return Promise.resolve(m2bTokenCache.token);
+  }
+  return fetch(M2B_ORIGIN + "/wefeed-h5api-bff/home", {
+    headers: m2bBaseHeaders({ "X-Client-Token": m2bClientToken() }),
+  }).then(function (res) {
+    if (!res.ok) throw new Error("M2Box auth HTTP " + res.status);
+    var xu = res.headers && res.headers.get ? res.headers.get("x-user") : "";
+    if (!xu) throw new Error("M2Box missing x-user header");
+    var parsed = JSON.parse(xu);
+    if (!parsed || !parsed.token) throw new Error("M2Box missing token");
+    m2bTokenCache.token = parsed.token;
+    m2bTokenCache.expiresAt = Date.now() + M2B_TOKEN_TTL_MS;
+    return parsed.token;
+  });
+}
+
+function m2bApiJson(url, token, opts) {
+  opts = opts || {};
+  var headers = m2bBaseHeaders(
+    Object.assign({ Authorization: "Bearer " + token }, opts.headers || {})
+  );
+  return namaFetchJson(url, {
+    method: opts.method || "GET",
+    headers: headers,
+    body: opts.body,
+  });
+}
+
+function m2bNorm(s) {
+  return String(s || "")
+    .replace(/\[[^\]]*\]/g, " ")
+    .replace(/\bS\d+\s*-\s*S\d+\b/gi, " ")
+    .replace(/\bSeason\s*\d+\b/gi, " ")
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function m2bScoreItem(item, meta) {
+  var itemNorm = m2bNorm(item.title);
+  var queries = [meta.title].concat(meta.altTitles || []);
+  var bestTitle = 0;
+  for (var i = 0; i < queries.length; i++) {
+    var q = m2bNorm(queries[i]);
+    if (!q) continue;
+    if (itemNorm === q) {
+      bestTitle = Math.max(bestTitle, 100);
+    } else if (itemNorm.indexOf(q) === 0 || q.indexOf(itemNorm) === 0) {
+      bestTitle = Math.max(bestTitle, 70);
+    } else {
+      var qw = q.split(" ");
+      var iw = itemNorm.split(" ");
+      var hits = 0;
+      for (var j = 0; j < qw.length; j++) {
+        if (iw.indexOf(qw[j]) >= 0) hits++;
+      }
+      var ratio = qw.length ? hits / qw.length : 0;
+      if (ratio >= 0.6) bestTitle = Math.max(bestTitle, Math.round(ratio * 55));
+    }
+  }
+  if (!bestTitle) return 0;
+  var score = bestTitle;
+  var wantType = meta.type === "movie" ? 1 : 2;
+  if (item.subjectType === wantType) score += 20;
+  var itemYear = String(item.releaseDate || "").slice(0, 4);
+  if (meta.year && itemYear) {
+    if (itemYear === meta.year) score += 25;
+    else if (Math.abs(+itemYear - +meta.year) <= 1) score += 10;
+  }
+  if (/\[hindi\]/i.test(item.title || "")) score += 5;
+  return score;
+}
+
+function m2bSearch(meta, token) {
+  var queries = [meta.title];
+  if (meta.original && /^[\x20-\x7e]+$/.test(meta.original) && queries.indexOf(meta.original) < 0) {
+    queries.push(meta.original);
+  }
+  (meta.altTitles || []).slice(0, 2).forEach(function (t) {
+    if (queries.indexOf(t) < 0) queries.push(t);
+  });
+
+  function tryIdx(idx) {
+    if (idx >= queries.length) return Promise.resolve(null);
+    return m2bApiJson(M2B_ORIGIN + "/wefeed-h5api-bff/subject/search", token, {
+      method: "POST",
+      body: JSON.stringify({ keyword: queries[idx], page: 1, perPage: 20, subjectType: 0 }),
+    }).then(function (res) {
+      var items = (res && res.data && res.data.items) || [];
+      var best = null;
+      var bestScore = 0;
+      for (var i = 0; i < items.length; i++) {
+        var sc = m2bScoreItem(items[i], meta);
+        if (sc > bestScore) {
+          bestScore = sc;
+          best = items[i];
+        }
+      }
+      if (best && bestScore >= 60) return best;
+      return tryIdx(idx + 1).then(function (nextBest) {
+        return nextBest || best;
+      });
+    });
+  }
+  return tryIdx(0);
+}
+
+function m2bNormLang(dub) {
+  var code = String(dub.lanCode || "").toLowerCase().trim();
+  if (code === "ptbr") code = "pt";
+  var name = String(dub.lanName || "")
+    .replace(/\b(dub|sub|original audio)\b/gi, "")
+    .trim();
+  return namaLangCode({ lang: code, name: name });
+}
+
+function m2bLangRank(iso) {
+  var idx = NAMA_LANG_ORDER.indexOf(iso);
+  return idx < 0 ? 99 : idx;
+}
+
+function m2bPickDubs(detail, fallbackItem) {
+  var subject = (detail && detail.data && detail.data.subject) || fallbackItem;
+  var raw = (subject.dubs || []).filter(function (d) {
+    return d.type === 0 && d.subjectId && d.detailPath;
+  });
+  if (!raw.length) {
+    raw = [
+      {
+        subjectId: subject.subjectId,
+        detailPath: subject.detailPath,
+        lanCode: "",
+        lanName: subject.title || "",
+      },
+    ];
+  }
+  var seen = {};
+  var list = [];
+  for (var i = 0; i < raw.length; i++) {
+    var d = raw[i];
+    if (seen[d.subjectId]) continue;
+    seen[d.subjectId] = true;
+    var iso = m2bNormLang(d);
+    list.push({
+      subjectId: d.subjectId,
+      detailPath: d.detailPath,
+      iso: iso,
+      lanName: d.lanName || "",
+    });
+  }
+  list.sort(function (a, b) {
+    return m2bLangRank(a.iso) - m2bLangRank(b.iso);
+  });
+  return list.slice(0, 6);
+}
+
+function m2bFetchDubStreams(dub, meta, token) {
+  var se = meta.type === "tv" ? meta.season || 1 : 0;
+  var ep = meta.type === "tv" ? meta.episode || 1 : 0;
+  var url =
+    M2B_API +
+    "/wefeed-h5api-bff/subject/play?subjectId=" +
+    encodeURIComponent(dub.subjectId) +
+    "&se=" +
+    se +
+    "&ep=" +
+    ep +
+    "&detailPath=" +
+    encodeURIComponent(dub.detailPath);
+  return m2bApiJson(url, token, {
+    headers: { Referer: SITE.base + "/movies/" + dub.detailPath },
+  })
+    .then(function (res) {
+      var streams = ((res && res.data && res.data.streams) || []).filter(function (s) {
+        return s && s.url && !s.vipLocked;
+      });
+      if (!streams.length) return [];
+      var hd = streams.filter(function (s) {
+        var h = parseInt(s.resolutions, 10) || 0;
+        return h === 1080 || h === 720;
+      });
+      var chosen = hd.length
+        ? hd
+        : streams
+            .sort(function (a, b) {
+              return (parseInt(b.resolutions, 10) || 0) - (parseInt(a.resolutions, 10) || 0);
+            })
+            .slice(0, 2);
+      var audios = dub.iso ? [{ lang: dub.iso, name: namaLangFull(dub.iso) }] : [];
+      var streamHeaders = {
+        "User-Agent": NAMA_UA,
+        Referer: M2B_ORIGIN + "/",
+      };
+      return chosen.map(function (s) {
+        var h = parseInt(s.resolutions, 10) || 0;
+        var ctx = {
+          site: SITE,
+          meta: meta,
+          audios: audios,
+          format: "MP4",
+          server: namaHost(s.url),
+          host: namaHost(s.url),
+          headers: streamHeaders,
+        };
+        return namaFormatStream(ctx, s.url, [h]);
+      });
+    })
+    .catch(function () {
+      return [];
+    });
+}
+
+function getStreams(tmdbId, mediaType, season, episode) {
+  return tmdbMeta(tmdbId, mediaType, season, episode)
+    .then(function (meta) {
+      return m2bEnsureToken().then(function (token) {
+        return m2bSearch(meta, token).then(function (item) {
+          if (!item) return [];
+          var detailUrl =
+            M2B_ORIGIN +
+            "/wefeed-h5api-bff/detail?detailPath=" +
+            encodeURIComponent(item.detailPath);
+          return m2bApiJson(detailUrl, token).then(function (detail) {
+            var dubs = m2bPickDubs(detail, item);
+            return Promise.all(
+              dubs.map(function (d) {
+                return m2bFetchDubStreams(d, meta, token);
+              })
+            ).then(function (groups) {
+              var all = [];
+              groups.forEach(function (g) {
+                all = all.concat(g);
+              });
+              return namaSortStreams(all);
+            });
+          });
+        });
+      });
+    })
+    .catch(function () {
+      return [];
+    });
+}

@@ -81,14 +81,19 @@
   /* Form */
   .search-row { display: flex; gap: 8px; }
   .input-wrap { position: relative; flex: 1; }
-  input[type=text], select {
-    width: 100%; min-height: 44px;
-    background: var(--bg); color: var(--text);
-    border: 1px solid var(--line); border-radius: 3px;
-    padding: 10px 12px; font: inherit; outline: none;
+  input[type=text], input[type=number], select {
+    width: 100%;
+    min-height: 44px;
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    padding: 10px 12px;
+    font: inherit;
+    outline: none;
   }
   .input-wrap input[type=text] { padding-right: 38px; }
-  input[type=text]:focus, select:focus { border-color: var(--gold); }
+  input[type=text]:focus, input[type=number]:focus, select:focus { border-color: var(--gold); }
   .clear-btn {
     position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
     width: 30px; height: 30px; background: transparent; border: 0; color: var(--muted);
@@ -128,6 +133,16 @@
   }
   .pop-list { display: flex; flex-direction: column; gap: 6px; font: 500 11.5px/1.4 var(--mono); color: var(--muted); }
   .pop-list b { color: var(--text); }
+  .modal-bg {
+    position: fixed; inset: 0; z-index: 50;
+    background: rgba(5, 5, 7, 0.78); backdrop-filter: blur(4px);
+    display: grid; place-items: center; padding: 16px;
+  }
+  .modal {
+    width: min(440px, 100%); background: var(--panel); border: 1px solid var(--line-hi);
+    border-radius: 4px; padding: 18px; box-shadow: 0 20px 50px rgba(0,0,0,.85);
+  }
+  .modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 
   .alert {
     margin-top: 12px; padding: 10px 12px; border-left: 3px solid var(--gold);
@@ -212,7 +227,7 @@
 
   @media (max-width: 600px) {
     .search-row { flex-direction: column; }
-    input[type=text], select { font-size: 16px; }
+    input[type=text], input[type=number], select { font-size: 16px; }
     #goBtn { width: 100%; }
   }
 </style>
@@ -225,6 +240,7 @@
       <h1>NAMA</h1>
     </div>
     <div class="header-right">
+      <button class="ghost" id="settingsBtn" type="button" style="min-height:28px;border-radius:3px">SETTINGS</button>
       <a href="/status" class="badge" style="text-decoration:none">STATUS</a>
       <span id="ffmpegPill" class="badge">FFMPEG …</span>
       <span id="queuePill" class="badge">IDLE</span>
@@ -249,6 +265,9 @@
                 <div><b>PRMovies</b> — prmovies.institute link</div>
                 <div><b>DesiSerials</b> — desi-serials.to show or episode link</div>
                 <div><b>123MoviesFree</b> — 123moviesfree.club link</div>
+                <div><b>M2Box</b> — m2box.org link</div>
+                <div><b>4KPorno</b> — 4kporno.xxx video link</div>
+                <div><b>PornoTotale</b> — pornototale.com video link</div>
               </div>
             </div>
           </div>
@@ -291,7 +310,6 @@
             </div>
             <div id="subs" class="langs"></div>
           </div>
-          <div class="field full"><label for="out">Destination</label><input id="out" type="text"></div>
         </div>
         <button id="goBtn" type="button">Download</button>
       </section>
@@ -311,11 +329,32 @@
   </div>
 </div>
 
+<div id="settingsModal" class="modal-bg hidden" role="dialog" aria-modal="true" aria-label="Settings">
+  <div class="modal">
+    <div class="panel-head">
+      <span class="panel-label" style="color:var(--gold)">Settings</span>
+      <button class="icon-btn" id="settingsCloseBtn" type="button" aria-label="Close">×</button>
+    </div>
+    <div class="field" style="margin-bottom:12px">
+      <label for="out">Download Location</label>
+      <input id="out" type="text" autocomplete="off">
+    </div>
+    <div class="field">
+      <label for="parallel">Parallel Downloads (1–10)</label>
+      <input id="parallel" type="number" min="1" max="10" value="1">
+    </div>
+    <div class="modal-foot">
+      <button class="ghost" id="settingsCancelBtn" type="button">Cancel</button>
+      <button id="settingsSaveBtn" type="button">Save</button>
+    </div>
+  </div>
+</div>
+
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const fmtBytes = (b) => (b >= 1073741824 ? (b / 1073741824).toFixed(2) + " GB" : (b / 1048576).toFixed(1) + " MB");
-const PROV = { animesalt: "AnimeSalt", multimovies: "MultiMovies", prmovies: "PRMovies", desiserials: "DesiSerials", "123moviesfree": "123MoviesFree" };
+const PROV = { animesalt: "AnimeSalt", multimovies: "MultiMovies", prmovies: "PRMovies", desiserials: "DesiSerials", "123moviesfree": "123MoviesFree", m2box: "M2Box", "4kporno": "4KPorno", pornototale: "PornoTotale" };
 let series = null, pollTimer = null;
 const picked = new Set();
 
@@ -327,11 +366,41 @@ async function api(m, u, b) {
 }
 
 api("GET", "/api/info").then((i) => {
-  $("out").value = i.out || "";
+  const savedOut = localStorage.getItem("nama_out");
+  const savedPar = localStorage.getItem("nama_parallel");
+  $("out").value = savedOut || i.out || "";
+  $("parallel").value = savedPar || i.parallel || 1;
+  if ((savedOut && savedOut !== i.out) || (savedPar && +savedPar !== i.parallel)) {
+    api("POST", "/api/settings", { out: $("out").value, parallel: +$("parallel").value }).catch(() => {});
+  }
   $("ffmpegWarn").classList.toggle("hidden", !!i.ffmpeg);
   $("ffmpegPill").textContent = i.ffmpeg ? "FFMPEG OK" : "NO FFMPEG";
   $("ffmpegPill").className = "badge " + (i.ffmpeg ? "ok" : "warn");
 }).catch(() => {});
+
+const toggleSettings = (open) => $("settingsModal").classList.toggle("hidden", open !== undefined ? !open : !$("settingsModal").classList.contains("hidden"));
+$("settingsBtn").onclick = () => toggleSettings(true);
+$("settingsCloseBtn").onclick = () => toggleSettings(false);
+$("settingsCancelBtn").onclick = () => toggleSettings(false);
+$("settingsModal").onclick = (e) => { if (e.target === $("settingsModal")) toggleSettings(false); };
+$("settingsSaveBtn").onclick = async () => {
+  const out = $("out").value.trim();
+  const par = Math.max(1, Math.min(10, Math.round(+$("parallel").value) || 1));
+  $("parallel").value = par;
+  $("settingsSaveBtn").disabled = true;
+  try {
+    const r = await api("POST", "/api/settings", { out, parallel: par });
+    $("out").value = r.out;
+    $("parallel").value = r.parallel;
+    localStorage.setItem("nama_out", r.out);
+    localStorage.setItem("nama_parallel", String(r.parallel));
+    toggleSettings(false);
+  } catch (e) {
+    alert(e.message);
+  } finally {
+    $("settingsSaveBtn").disabled = false;
+  }
+};
 
 $("url").addEventListener("input", () => $("clearInputBtn").classList.toggle("hidden", !$("url").value));
 $("clearInputBtn").onclick = () => { $("url").value = ""; $("clearInputBtn").classList.add("hidden"); $("url").focus(); };
@@ -347,7 +416,7 @@ $("provCloseBtn").onclick = () => toggleProv(false);
 document.addEventListener("click", (e) => {
   if (!$("provPop").classList.contains("hidden") && !$("provPop").contains(e.target) && e.target !== $("provBtn")) toggleProv(false);
 });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") toggleProv(false); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { toggleProv(false); toggleSettings(false); } });
 
 async function load(url) {
   if (!url) return;

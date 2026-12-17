@@ -22,7 +22,7 @@ const { PROVIDERS, loadBundle, downloadTrack, downloadFile, rankStreams, pickAud
 
 function usage(msg) {
   if (msg) console.error("error: " + msg + "\n");
-  console.error(`usage: node scripts/download.js <tmdb-or-imdb-id|prmovies-or-desiserials-or-123moviesfree-url> [options]
+  console.error(`usage: node scripts/download.js <tmdb-or-imdb-id|prmovies-or-desiserials-or-123moviesfree-or-m2box-or-4kporno-or-pornototale-url> [options]
        node scripts/download.js --search <title>
 
   --movie              the id is a movie (default: tv)
@@ -30,7 +30,7 @@ function usage(msg) {
   -e, --episode LIST   episodes, e.g. 5 or 1-12 or 1,3,7-9 (tv, required)
   -q, --quality H      1080 or 720 (default 1080; falls back to what exists)
   -l, --lang LIST      audio languages to keep, e.g. hin,jpn (default: all; first = default track)
-  -p, --provider LIST  animesalt, multimovies, prmovies, desiserials, 123moviesfree
+  -p, --provider LIST  animesalt, multimovies, prmovies, desiserials, 123moviesfree, m2box, 4kporno, pornototale
                        (default: all in order)
   -o, --out DIR        output folder (default: ./downloads)
   -j, --jobs N         parallel segment downloads (default 8)
@@ -75,8 +75,14 @@ function parseArgs(argv) {
       if (!o.explicitProviders) o.providers = ["desiserials"];
     } else if (/123moviesfree/i.test(host)) {
       if (!o.explicitProviders) o.providers = ["123moviesfree"];
+    } else if (/m2box/i.test(host)) {
+      if (!o.explicitProviders) o.providers = ["m2box"];
+    } else if (/4kporno/i.test(host)) {
+      if (!o.explicitProviders) o.providers = ["4kporno"];
+    } else if (/pornototale/i.test(host)) {
+      if (!o.explicitProviders) o.providers = ["pornototale"];
     } else {
-      usage("direct URLs are only supported for prmovies, desi-serials or 123moviesfree (got " + host + ")");
+      usage("direct URLs are only supported for prmovies, desi-serials, 123moviesfree, m2box, 4kporno or pornototale (got " + host + ")");
     }
   }
   if (!o.providers.length) usage("no provider given");
@@ -261,13 +267,13 @@ async function downloadDesiSerialsUrl(nama, o) {
   return downloadDesiSerialsEpisode(nama, o, what, o.url);
 }
 
-async function download123MoviesFreeUrl(nama, o) {
+async function downloadWeFeedUrl(nama, o, origin, fns) {
   const u = new URL(o.url);
   const detailPath = u.pathname.replace(/\/+$/, "").split("/").pop();
   if (!detailPath) throw new Error("cannot extract detailPath from " + o.url);
-  const token = await nama.m123EnsureToken();
-  const detail = await nama.m123ApiJson(
-    "https://123moviesfree.club/wefeed-h5api-bff/detail?detailPath=" + encodeURIComponent(detailPath),
+  const token = await nama[fns.ensureToken]();
+  const detail = await nama[fns.apiJson](
+    origin + "/wefeed-h5api-bff/detail?detailPath=" + encodeURIComponent(detailPath),
     token
   );
   const subject = detail && detail.data && detail.data.subject;
@@ -279,7 +285,7 @@ async function download123MoviesFreeUrl(nama, o) {
     .replace(/\s+\bS\d+\s*-\s*S\d+\b\s*$/i, "")
     .replace(/\s+/g, " ")
     .trim();
-  const dubs = nama.m123PickDubs(detail, subject);
+  const dubs = nama[fns.pickDubs](detail, subject);
   const pad = (n) => String(n).padStart(2, "0");
   const eps = isTv ? (o.episodes || [+(u.searchParams.get("detailEp") || 1)]) : [undefined];
   const season = +(u.searchParams.get("detailSe") || o.season || 1);
@@ -287,7 +293,7 @@ async function download123MoviesFreeUrl(nama, o) {
     const meta = { type: isTv ? "tv" : "movie", title, season, episode: ep || 0 };
     const what = isTv ? `${title} - S${pad(season)}E${pad(ep)}` : title;
     console.log("\n" + what);
-    const groups = await Promise.all(dubs.map((d) => nama.m123FetchDubStreams(d, meta, token)));
+    const groups = await Promise.all(dubs.map((d) => nama[fns.fetchDubStreams](d, meta, token)));
     const streams = nama.namaSortStreams(groups.flat());
     if (!streams.length) throw new Error("no streams found on " + o.url);
     if (o.list) {
@@ -299,13 +305,56 @@ async function download123MoviesFreeUrl(nama, o) {
   }
 }
 
+async function download4KPornoUrl(nama, o) {
+  const html = await nama.k4FetchText(o.url);
+  const what = nama.k4ExtractTitle(html, new URL(o.url).pathname);
+  console.log("\n" + what);
+  const streams = await nama.k4ResolveUrl(o.url, { type: "movie", title: what });
+  if (!streams.length) throw new Error("no streams found on " + o.url);
+  if (o.list) {
+    console.log(`  ${nama.providerName}:`);
+    return streams.forEach((s, i) => console.log(`  [${i}] ${s.name}\n      ${s.size.split("\n").join("\n      ")}`));
+  }
+  return downloadFrom(nama, o, what, streams);
+}
+
+async function downloadPornoTotaleUrl(nama, o) {
+  const html = await nama.ptFetchText(o.url);
+  const what = nama.ptExtractTitle(html, new URL(o.url).pathname);
+  console.log("\n" + what);
+  const streams = await nama.ptResolveUrl(o.url, { type: "movie", title: what });
+  if (!streams.length) throw new Error("no streams found on " + o.url);
+  if (o.list) {
+    console.log(`  ${nama.providerName}:`);
+    return streams.forEach((s, i) => console.log(`  [${i}] ${s.name}\n      ${s.size.split("\n").join("\n      ")}`));
+  }
+  return downloadFrom(nama, o, what, streams);
+}
+
 (async () => {
   const o = parseArgs(process.argv.slice(2));
   const bundles = o.providers.map((provider) => loadBundle({ provider, needTmdb: !o.url }));
   if (o.search) return search(bundles[0], o.search);
   if (o.url) {
     if (o.providers[0] === "desiserials") return downloadDesiSerialsUrl(bundles[0], o);
-    if (o.providers[0] === "123moviesfree") return download123MoviesFreeUrl(bundles[0], o);
+    if (o.providers[0] === "123moviesfree") {
+      return downloadWeFeedUrl(bundles[0], o, "https://123moviesfree.club", {
+        ensureToken: "m123EnsureToken",
+        apiJson: "m123ApiJson",
+        pickDubs: "m123PickDubs",
+        fetchDubStreams: "m123FetchDubStreams",
+      });
+    }
+    if (o.providers[0] === "m2box") {
+      return downloadWeFeedUrl(bundles[0], o, "https://m2box.org", {
+        ensureToken: "m2bEnsureToken",
+        apiJson: "m2bApiJson",
+        pickDubs: "m2bPickDubs",
+        fetchDubStreams: "m2bFetchDubStreams",
+      });
+    }
+    if (o.providers[0] === "4kporno") return download4KPornoUrl(bundles[0], o);
+    if (o.providers[0] === "pornototale") return downloadPornoTotaleUrl(bundles[0], o);
     return downloadUrl(bundles[0], o);
   }
   const eps = o.type === "movie" ? [undefined] : o.episodes;

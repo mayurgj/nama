@@ -64,7 +64,7 @@ function namaBase64(str) {
 // ---- common/tmdb.js ----
 // TMDB metadata lookup. Get a free v3 API key at https://www.themoviedb.org/settings/api
 // and put it here before building.
-var TMDB_API_KEY = "PUT_YOUR_TMDB_API_KEY_HERE";
+var TMDB_API_KEY = "439c478a771f35c05022f9feabcca01c";
 // api.themoviedb.org is blocked on many Indian networks; api.tmdb.org is the same API.
 var TMDB_BASES = ["https://api.tmdb.org/3", "https://api.themoviedb.org/3"];
 
