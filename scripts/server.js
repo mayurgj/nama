@@ -37,6 +37,7 @@ const pr = core.loadBundle({ provider: "prmovies", needTmdb: false });
 const ds = core.loadBundle({ provider: "desiserials", needTmdb: false });
 const m123 = core.loadBundle({ provider: "123moviesfree", needTmdb: false });
 const m2b = core.loadBundle({ provider: "m2box", needTmdb: false });
+const pa = core.loadBundle({ provider: "play4u", needTmdb: false });
 const k4 = core.loadBundle({ provider: "4kporno", needTmdb: false });
 const pt = core.loadBundle({ provider: "pornototale", needTmdb: false });
 
@@ -304,6 +305,67 @@ async function loadWeFeed(cfg, raw) {
   return { provider: cfg.id, title, type: isTv ? "tv" : "movie", items, heights, langs, subs, host, warn };
 }
 
+async function loadPlay4u(raw) {
+  let u;
+  try {
+    u = new URL(String(raw).trim());
+  } catch (e) {
+    throw new Error("not a valid link");
+  }
+  const sm = /^\/series\/(tt\d+)(?:\/s-(\d+)\/ep-(\d+))?/i.exec(u.pathname);
+  const items = [];
+  let title = "";
+  let firstHtml = "";
+  let isTv = false;
+  if (sm) {
+    isTv = true;
+    const imdb = sm[1];
+    firstHtml = await pa.paFetchHtml(`https://play4u.org/series/${imdb}`);
+    const play = pa.paExtractPlay(firstHtml);
+    title = (play && play.item && (play.item.show_title || play.item.title)) || imdb;
+    const epRe = new RegExp(`href="(/series/${imdb}/s-(\\d+)/ep-(\\d+))"`, "gi");
+    const seen = {};
+    const seasonStarts = {};
+    const addFromHtml = (html) => {
+      let m;
+      epRe.lastIndex = 0;
+      while ((m = epRe.exec(html))) {
+        const s = +m[2], e = +m[3];
+        const key = `${s}:${e}`;
+        if (!seen[key]) {
+          seen[key] = true;
+          items.push({ s, e, url: `https://play4u.org${m[1]}` });
+        }
+        if (!seasonStarts[s]) seasonStarts[s] = `https://play4u.org/series/${imdb}/s-${String(s).padStart(2, "0")}/ep-01`;
+      }
+    };
+    addFromHtml(firstHtml);
+    const curS = play && play.item && /s(\d+)e\d+/i.exec(play.item.viewkey || "");
+    const curSeason = curS ? +curS[1] : 0;
+    const otherSeasons = Object.keys(seasonStarts).filter((s) => +s !== curSeason).map((s) => seasonStarts[s]);
+    if (otherSeasons.length) {
+      const pages = await Promise.all(otherSeasons.map((su) => pa.paFetchHtml(su).catch(() => "")));
+      pages.forEach((h) => h && addFromHtml(h));
+    }
+    items.sort((a, b) => a.s - b.s || a.e - b.e);
+    if (!items.length) items.push({ s: +(sm[2] || 1), e: +(sm[3] || 1), url: u.href });
+  } else {
+    firstHtml = await pa.paFetchHtml(u.href);
+    const play = pa.paExtractPlay(firstHtml);
+    title = (play && ((play.movie && play.movie.title) || (play.item && play.item.title))) || u.pathname.replace(/^\/|\/$/g, "");
+    items.push({ s: 0, e: 0, url: u.href });
+  }
+  const probeItem = items[0];
+  const streams = await pa.paResolvePage(probeItem.url, { type: isTv ? "tv" : "movie", title, season: probeItem.s, episode: probeItem.e });
+  if (!streams.length) throw new Error("no working stream on " + probeItem.url);
+  const heights = [...new Set(streams.map((s) => parseInt(s.name, 10)).filter(Boolean))].sort((a, b) => b - a);
+  const parsed = await core.parseStream(streams[0]);
+  const langs = (parsed.audios || []).map((a) => ({ lang: a.lang, name: a.name }));
+  const subs = (parsed.subs || []).map((s) => ({ lang: s.lang, name: s.name }));
+  const host = streams[0].size.split("\n").pop().replace(/^\S+\s*Play4u\s*\|\s*/i, "");
+  return { provider: "play4u", title, type: isTv ? "tv" : "movie", items, heights: heights.length ? heights : [1080, 720], langs, subs, host };
+}
+
 async function load4KPorno(raw) {
   let u;
   try {
@@ -349,6 +411,7 @@ async function loadSeries(raw) {
   if (u && /desi-serials/i.test(u.hostname)) return loadDesiSerials(text);
   if (u && /123moviesfree/i.test(u.hostname)) return loadWeFeed(WEFEED_PROVIDERS["123moviesfree"], text);
   if (u && /m2box/i.test(u.hostname)) return loadWeFeed(WEFEED_PROVIDERS.m2box, text);
+  if (u && /play4u/i.test(u.hostname)) return loadPlay4u(text);
   if (u && /4kporno/i.test(u.hostname)) return load4KPorno(text);
   if (u && /pornototale/i.test(u.hostname)) return loadPornoTotale(text);
   needTmdb();
@@ -503,11 +566,13 @@ function addJobs(body) {
             ? "123moviesfree"
             : body.provider === "m2box"
               ? "m2box"
-              : body.provider === "4kporno"
-                ? "4kporno"
-                : body.provider === "pornototale"
-                  ? "pornototale"
-                  : "animesalt";
+              : body.provider === "play4u"
+                ? "play4u"
+                : body.provider === "4kporno"
+                  ? "4kporno"
+                  : body.provider === "pornototale"
+                    ? "pornototale"
+                    : "animesalt";
   for (const it of items) {
     let url;
     if (provider === "multimovies") {
@@ -516,6 +581,10 @@ function addJobs(body) {
     } else if (WEFEED_PROVIDERS[provider]) {
       url = String(it.url);
       if (!WEFEED_PROVIDERS[provider].keyRe.test(url)) throw new Error("bad " + WEFEED_PROVIDERS[provider].name + " item " + url);
+    } else if (provider === "play4u") {
+      const pau = new URL(String(it.url));
+      if (!/play4u/i.test(pau.hostname)) throw new Error("bad Play4u link " + it.url);
+      url = pau.href;
     } else if (provider === "4kporno") {
       const ku = new URL(String(it.url));
       if (!/4kporno/i.test(ku.hostname)) throw new Error("bad 4KPorno link " + it.url);
@@ -663,6 +732,13 @@ async function weFeedCandidates(cfg, job) {
   });
 }
 
+async function paCandidates(job) {
+  const streams = await pa.paResolvePage(job.url, { type: job.movie ? "movie" : "tv", title: job.title, season: job.s, episode: job.e });
+  const ranked = await core.rankStreams(streams, job.quality);
+  if (!ranked.length) throw new Error("no working stream on " + job.url);
+  return ranked.map((c) => ({ ...c.parts, headers: c.stream.headers || {} }));
+}
+
 async function k4Candidates(job) {
   const streams = await k4.k4ResolveUrl(job.url, { type: "movie", title: job.title });
   const ranked = await core.rankStreams(streams, job.quality);
@@ -689,7 +765,9 @@ async function runJob(job) {
           ? await desiSerialsCandidates(job)
           : WEFEED_PROVIDERS[job.provider]
             ? await weFeedCandidates(WEFEED_PROVIDERS[job.provider], job)
-            : job.provider === "4kporno"
+            : job.provider === "play4u"
+              ? await paCandidates(job)
+              : job.provider === "4kporno"
               ? await k4Candidates(job)
               : job.provider === "pornototale"
                 ? await ptCandidates(job)
@@ -876,6 +954,7 @@ const STATUS_TARGETS = [
     headers: { Cookie: "123Movies_i18n_lang=en", "Accept-Language": "en-US,en;q=0.9" },
   },
   { id: "m2box", name: "M2Box", url: "https://m2box.org/" },
+  { id: "play4u", name: "Play4u", url: "https://play4u.org/" },
   { id: "4kporno", name: "4KPorno", url: "https://www.4kporno.xxx/" },
   { id: "pornototale", name: "PornoTotale", url: "https://pornototale.com/" },
 ];

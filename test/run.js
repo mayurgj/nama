@@ -13,7 +13,8 @@ const CASES = [
   { label: "Sacred Jewel S01E02", id: "258862", type: "tv", s: 1, e: 2, only: ["prmovies"] },
   { label: "Bridge of Spies", id: "296098", type: "movie", only: ["prmovies", "123moviesfree", "m2box"] },
   { label: "OMG 2", id: "867591", type: "movie", only: ["123moviesfree", "m2box"] },
-  { label: "Panchayat S01E01", id: "101352", type: "tv", s: 1, e: 1, only: ["123moviesfree", "m2box"] },
+  { label: "Ramayana: Rise of a Legend", id: "656908", type: "movie", only: ["play4u"] },
+  { label: "Panchayat S01E01", id: "101352", type: "tv", s: 1, e: 1, only: ["123moviesfree", "m2box", "play4u"] },
   { label: "Anupamaa (2026-12-14)", id: "116479", type: "tv", s: 1, e: 1, only: ["desiserials"] },
 ];
 
@@ -25,7 +26,10 @@ const MOCK = {
   "/tv/258862": { id: 258862, original_language: "ko", name: "Sacred Jewel", original_name: "신의 구슬", first_air_date: "2026-12-05", seasons: [{ season_number: 1, episode_count: 12 }] },
   "/movie/296098": { id: 296098, original_language: "en", title: "Bridge of Spies", original_title: "Bridge of Spies", release_date: "2015-10-15" },
   "/movie/867591": { id: 867591, original_language: "hi", title: "OMG 2", original_title: "OMG 2", release_date: "2023-08-11" },
+  "/movie/656908": { id: 656908, original_language: "hi", title: "Ramayana: Rise of a Legend", original_title: "रामायणम्", release_date: "2026-11-05" },
+  "/movie/656908/external_ids": { id: 656908, imdb_id: "tt27988879" },
   "/tv/101352": { id: 101352, original_language: "hi", name: "Panchayat", original_name: "Panchayat", first_air_date: "2020-04-03", seasons: [{ season_number: 1, episode_count: 8 }] },
+  "/tv/101352/external_ids": { id: 101352, imdb_id: "tt12004706" },
   "/tv/116479": { id: 116479, original_language: "hi", name: "Anupamaa", original_name: "अनुपमा", first_air_date: "2020-07-13", seasons: [{ season_number: 1, episode_count: 1 }] },
   "/tv/116479/season/1/episode/1": { name: "Episode 1", air_date: "2026-12-14" },
 };
@@ -88,7 +92,7 @@ function checkBadges(st) {
 }
 
 (async () => {
-  const providers = process.argv.slice(2).length ? process.argv.slice(2) : ["animesalt", "watchanimeworld", "multimovies", "prmovies", "desiserials", "123moviesfree", "m2box"];
+  const providers = process.argv.slice(2).length ? process.argv.slice(2) : ["animesalt", "watchanimeworld", "multimovies", "prmovies", "desiserials", "123moviesfree", "m2box", "play4u"];
   let failed = 0;
   for (const p of providers) {
     const { getStreams } = require(path.join(__dirname, "..", "providers", p + ".js"));

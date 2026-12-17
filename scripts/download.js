@@ -22,7 +22,7 @@ const { PROVIDERS, loadBundle, downloadTrack, downloadFile, rankStreams, pickAud
 
 function usage(msg) {
   if (msg) console.error("error: " + msg + "\n");
-  console.error(`usage: node scripts/download.js <tmdb-or-imdb-id|prmovies-or-desiserials-or-123moviesfree-or-m2box-or-4kporno-or-pornototale-url> [options]
+  console.error(`usage: node scripts/download.js <tmdb-or-imdb-id|prmovies-or-desiserials-or-123moviesfree-or-m2box-or-play4u-or-4kporno-or-pornototale-url> [options]
        node scripts/download.js --search <title>
 
   --movie              the id is a movie (default: tv)
@@ -30,7 +30,7 @@ function usage(msg) {
   -e, --episode LIST   episodes, e.g. 5 or 1-12 or 1,3,7-9 (tv, required)
   -q, --quality H      1080 or 720 (default 1080; falls back to what exists)
   -l, --lang LIST      audio languages to keep, e.g. hin,jpn (default: all; first = default track)
-  -p, --provider LIST  animesalt, multimovies, prmovies, desiserials, 123moviesfree, m2box, 4kporno, pornototale
+  -p, --provider LIST  animesalt, multimovies, prmovies, desiserials, 123moviesfree, m2box, play4u, 4kporno, pornototale
                        (default: all in order)
   -o, --out DIR        output folder (default: ./downloads)
   -j, --jobs N         parallel segment downloads (default 8)
@@ -77,12 +77,14 @@ function parseArgs(argv) {
       if (!o.explicitProviders) o.providers = ["123moviesfree"];
     } else if (/m2box/i.test(host)) {
       if (!o.explicitProviders) o.providers = ["m2box"];
+    } else if (/play4u/i.test(host)) {
+      if (!o.explicitProviders) o.providers = ["play4u"];
     } else if (/4kporno/i.test(host)) {
       if (!o.explicitProviders) o.providers = ["4kporno"];
     } else if (/pornototale/i.test(host)) {
       if (!o.explicitProviders) o.providers = ["pornototale"];
     } else {
-      usage("direct URLs are only supported for prmovies, desi-serials, 123moviesfree, m2box, 4kporno or pornototale (got " + host + ")");
+      usage("direct URLs are only supported for prmovies, desi-serials, 123moviesfree, m2box, play4u, 4kporno or pornototale (got " + host + ")");
     }
   }
   if (!o.providers.length) usage("no provider given");
@@ -305,6 +307,45 @@ async function downloadWeFeedUrl(nama, o, origin, fns) {
   }
 }
 
+async function downloadPlay4uUrl(nama, o) {
+  const u = new URL(o.url);
+  const sm = /^\/series\/(tt\d+)(?:\/s-(\d+)\/ep-(\d+))?/i.exec(u.pathname);
+  const pad = (n) => String(n).padStart(2, "0");
+  if (sm) {
+    const imdb = sm[1];
+    const season = +(sm[2] || o.season || 1);
+    const eps = o.episodes || [+(sm[3] || 1)];
+    for (const ep of eps) {
+      const epUrl = `https://play4u.org/series/${imdb}/s-${pad(season)}/ep-${pad(ep)}`;
+      const html = await nama.paFetchHtml(epUrl);
+      const play = nama.paExtractPlay(html);
+      const title = (play && play.item && (play.item.show_title || play.item.title)) || imdb;
+      const what = `${title} - S${pad(season)}E${pad(ep)}`;
+      console.log("\n" + what);
+      const streams = await nama.paResolvePage(epUrl, { type: "tv", title, season, episode: ep });
+      if (!streams.length) throw new Error("no streams found on " + epUrl);
+      if (o.list) {
+        console.log(`  ${nama.providerName}:`);
+        streams.forEach((s, i) => console.log(`  [${i}] ${s.name}\n      ${s.size.split("\n").join("\n      ")}`));
+        continue;
+      }
+      await downloadFrom(nama, o, what, streams);
+    }
+    return;
+  }
+  const html = await nama.paFetchHtml(o.url);
+  const play = nama.paExtractPlay(html);
+  const what = (play && ((play.movie && play.movie.title) || (play.item && play.item.title))) || u.pathname.replace(/^\/|\/$/g, "");
+  console.log("\n" + what);
+  const streams = await nama.paResolvePage(o.url, { type: "movie", title: what });
+  if (!streams.length) throw new Error("no streams found on " + o.url);
+  if (o.list) {
+    console.log(`  ${nama.providerName}:`);
+    return streams.forEach((s, i) => console.log(`  [${i}] ${s.name}\n      ${s.size.split("\n").join("\n      ")}`));
+  }
+  return downloadFrom(nama, o, what, streams);
+}
+
 async function download4KPornoUrl(nama, o) {
   const html = await nama.k4FetchText(o.url);
   const what = nama.k4ExtractTitle(html, new URL(o.url).pathname);
@@ -353,6 +394,7 @@ async function downloadPornoTotaleUrl(nama, o) {
         fetchDubStreams: "m2bFetchDubStreams",
       });
     }
+    if (o.providers[0] === "play4u") return downloadPlay4uUrl(bundles[0], o);
     if (o.providers[0] === "4kporno") return download4KPornoUrl(bundles[0], o);
     if (o.providers[0] === "pornototale") return downloadPornoTotaleUrl(bundles[0], o);
     return downloadUrl(bundles[0], o);

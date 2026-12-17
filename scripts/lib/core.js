@@ -8,7 +8,7 @@ const https = require("https");
 const { spawn, spawnSync } = require("child_process");
 
 // Providers the downloader supports, in the order they are tried.
-const PROVIDERS = { animesalt: "AnimeSalt", multimovies: "MultiMovies", prmovies: "PRMovies", desiserials: "DesiSerials", "123moviesfree": "123MoviesFree", m2box: "M2Box", "4kporno": "4KPorno", pornototale: "PornoTotale" };
+const PROVIDERS = { animesalt: "AnimeSalt", multimovies: "MultiMovies", prmovies: "PRMovies", desiserials: "DesiSerials", "123moviesfree": "123MoviesFree", m2box: "M2Box", play4u: "Play4u", "4kporno": "4KPorno", pornototale: "PornoTotale" };
 
 function bundlePath(provider) {
   return path.join(__dirname, "..", "..", "providers", provider + ".js");

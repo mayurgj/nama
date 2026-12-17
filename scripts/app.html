@@ -266,6 +266,7 @@
                 <div><b>DesiSerials</b> — desi-serials.to show or episode link</div>
                 <div><b>123MoviesFree</b> — 123moviesfree.club link</div>
                 <div><b>M2Box</b> — m2box.org link</div>
+                <div><b>Play4u</b> — play4u.org (/watch/ or /series/) link</div>
                 <div><b>4KPorno</b> — 4kporno.xxx video link</div>
                 <div><b>PornoTotale</b> — pornototale.com video link</div>
               </div>
@@ -354,7 +355,7 @@
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const fmtBytes = (b) => (b >= 1073741824 ? (b / 1073741824).toFixed(2) + " GB" : (b / 1048576).toFixed(1) + " MB");
-const PROV = { animesalt: "AnimeSalt", multimovies: "MultiMovies", prmovies: "PRMovies", desiserials: "DesiSerials", "123moviesfree": "123MoviesFree", m2box: "M2Box", "4kporno": "4KPorno", pornototale: "PornoTotale" };
+const PROV = { animesalt: "AnimeSalt", multimovies: "MultiMovies", prmovies: "PRMovies", desiserials: "DesiSerials", "123moviesfree": "123MoviesFree", m2box: "M2Box", play4u: "Play4u", "4kporno": "4KPorno", pornototale: "PornoTotale" };
 let series = null, pollTimer = null;
 const picked = new Set();
 

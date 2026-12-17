@@ -90,6 +90,18 @@
       "formats": ["mp4"]
     },
     {
+      "id": "play4u",
+      "name": "Play4u",
+      "description": "play4u.org: multi-audio HI/TA/TE/KN/ML/EN movies/series in 1080p and 720p HLS",
+      "version": "1.3.1",
+      "author": "nama",
+      "supportedTypes": ["movie", "tv"],
+      "filename": "providers/play4u.js",
+      "enabled": true,
+      "contentLanguage": ["hi", "ta", "te", "kn", "ml", "en"],
+      "formats": ["m3u8"]
+    },
+    {
       "id": "4kporno",
       "name": "4KPorno",
       "description": "4kporno.xxx: direct MP4 videos up to 2160p",

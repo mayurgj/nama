@@ -21,6 +21,7 @@ https://raw.githubusercontent.com/mayurgj/nama/main/manifest.json
 | DesiSerials | desi-serials.to | tv | HI |
 | 123MoviesFree | 123moviesfree.club/en | movie, tv | HI • TA • TE • ML • BN • EN |
 | M2Box | m2box.org | movie, tv | HI • TA • TE • ML • KN • BN • EN |
+| Play4u | play4u.org | movie, tv | HI • TA • TE • KN • ML • EN |
 
 ## Downloader
 
