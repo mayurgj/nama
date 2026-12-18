@@ -15,6 +15,8 @@ const CASES = [
   { label: "OMG 2", id: "867591", type: "movie", only: ["123moviesfree", "m2box"] },
   { label: "Ramayana: Rise of a Legend", id: "656908", type: "movie", only: ["play4u"] },
   { label: "Panchayat S01E01", id: "101352", type: "tv", s: 1, e: 1, only: ["123moviesfree", "m2box", "play4u"] },
+  { label: "The Godfather", id: "238", type: "movie", only: ["movi47"] },
+  { label: "Person of Interest S01E01", id: "1411", type: "tv", s: 1, e: 1, only: ["movi47"] },
   { label: "Anupamaa (2026-12-14)", id: "116479", type: "tv", s: 1, e: 1, only: ["desiserials"] },
 ];
 
@@ -32,6 +34,9 @@ const MOCK = {
   "/tv/101352/external_ids": { id: 101352, imdb_id: "tt12004706" },
   "/tv/116479": { id: 116479, original_language: "hi", name: "Anupamaa", original_name: "अनुपमा", first_air_date: "2020-07-13", seasons: [{ season_number: 1, episode_count: 1 }] },
   "/tv/116479/season/1/episode/1": { name: "Episode 1", air_date: "2026-12-14" },
+  "/movie/238": { id: 238, original_language: "en", title: "The Godfather", original_title: "The Godfather", release_date: "1972-03-14" },
+  "/tv/1411": { id: 1411, original_language: "en", name: "Person of Interest", original_name: "Person of Interest", first_air_date: "2011-09-22", seasons: [{ season_number: 1, episode_count: 23 }] },
+  "/tv/1411/season/1/episode/1": { name: "Pilot", air_date: "2011-09-22" },
 };
 
 const realFetch = global.fetch;
@@ -92,7 +97,7 @@ function checkBadges(st) {
 }
 
 (async () => {
-  const providers = process.argv.slice(2).length ? process.argv.slice(2) : ["animesalt", "watchanimeworld", "multimovies", "prmovies", "desiserials", "123moviesfree", "m2box", "play4u"];
+  const providers = process.argv.slice(2).length ? process.argv.slice(2) : ["animesalt", "watchanimeworld", "multimovies", "prmovies", "desiserials", "123moviesfree", "m2box", "play4u", "movi47"];
   let failed = 0;
   for (const p of providers) {
     const { getStreams } = require(path.join(__dirname, "..", "providers", p + ".js"));

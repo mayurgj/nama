@@ -38,6 +38,7 @@ const ds = core.loadBundle({ provider: "desiserials", needTmdb: false });
 const m123 = core.loadBundle({ provider: "123moviesfree", needTmdb: false });
 const m2b = core.loadBundle({ provider: "m2box", needTmdb: false });
 const pa = core.loadBundle({ provider: "play4u", needTmdb: false });
+const m47 = core.loadBundle({ provider: "movi47", needTmdb: false });
 const k4 = core.loadBundle({ provider: "4kporno", needTmdb: false });
 const pt = core.loadBundle({ provider: "pornototale", needTmdb: false });
 
@@ -366,6 +367,67 @@ async function loadPlay4u(raw) {
   return { provider: "play4u", title, type: isTv ? "tv" : "movie", items, heights: heights.length ? heights : [1080, 720], langs, subs, host };
 }
 
+function parseMovi47Url(raw) {
+  let u;
+  try {
+    u = new URL(String(raw).trim());
+  } catch (e) {
+    throw new Error("not a valid link");
+  }
+  if (/^\/watch$/i.test(u.pathname)) {
+    const id = u.searchParams.get("id");
+    const type = (u.searchParams.get("type") || "movie").toLowerCase() === "tv" ? "tv" : "movie";
+    if (!id || !/^\d+$/.test(id)) throw new Error("bad Movi47 watch URL");
+    return {
+      type,
+      tmdbId: id,
+      season: +(u.searchParams.get("season") || 1),
+      episode: +(u.searchParams.get("episode") || 1),
+      slugTitle: id,
+    };
+  }
+  const m = /^\/(movie|tv)\/(.+?)-(\d+)\/?$/i.exec(u.pathname);
+  if (!m) throw new Error("expected movi47.site /movie/..., /tv/... or /watch?id=... link");
+  const slugTitle = m[2].replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  return { type: m[1].toLowerCase(), tmdbId: m[3], season: 1, episode: 1, slugTitle };
+}
+
+async function loadMovi47(raw) {
+  const info = parseMovi47Url(raw);
+  let title = info.slugTitle;
+  const items = [];
+  if (info.type === "tv") {
+    try {
+      const d = await m47.tmdbGet("/tv/" + info.tmdbId);
+      if (d && d.name) title = d.name;
+      for (const s of d.seasons || []) {
+        if (s.season_number < 1) continue;
+        for (let e = 1; e <= (s.episode_count || 0); e++) {
+          items.push({ s: s.season_number, e, url: `https://movi47.site/watch?id=${info.tmdbId}&type=tv&season=${s.season_number}&episode=${e}` });
+        }
+      }
+    } catch (e) {}
+    if (!items.length) {
+      items.push({ s: info.season || 1, e: info.episode || 1, url: `https://movi47.site/watch?id=${info.tmdbId}&type=tv&season=${info.season || 1}&episode=${info.episode || 1}` });
+    }
+  } else {
+    try {
+      const d = await m47.tmdbGet("/movie/" + info.tmdbId);
+      if (d && d.title) title = d.title;
+    } catch (e) {}
+    items.push({ s: 0, e: 0, url: `https://movi47.site/watch?id=${info.tmdbId}&type=movie` });
+  }
+  const probe = items[0];
+  const streams = await m47.m47ResolveMeta({ type: info.type, tmdbId: info.tmdbId, title, season: probe.s, episode: probe.e });
+  if (!streams.length) throw new Error("no working stream on Movi47 for " + title);
+  const heights = [...new Set(streams.map((s) => parseInt(s.name, 10)).filter(Boolean))].sort((a, b) => b - a);
+  const parsed = await core.parseStream(streams[0]);
+  const langs = (parsed.audios || []).map((a) => ({ lang: a.lang, name: a.name }));
+  const subs = (parsed.subs || []).map((s) => ({ lang: s.lang, name: s.name }));
+  const host = streams[0].size.split("\n").pop().replace(/^\S+\s*Movi47\s*\|\s*/i, "");
+  return { provider: "movi47", title, type: info.type, items, heights: heights.length ? heights : [1080, 720], langs, subs, host };
+}
+
 async function load4KPorno(raw) {
   let u;
   try {
@@ -412,6 +474,7 @@ async function loadSeries(raw) {
   if (u && /123moviesfree/i.test(u.hostname)) return loadWeFeed(WEFEED_PROVIDERS["123moviesfree"], text);
   if (u && /m2box/i.test(u.hostname)) return loadWeFeed(WEFEED_PROVIDERS.m2box, text);
   if (u && /play4u/i.test(u.hostname)) return loadPlay4u(text);
+  if (u && /movi47/i.test(u.hostname)) return loadMovi47(text);
   if (u && /4kporno/i.test(u.hostname)) return load4KPorno(text);
   if (u && /pornototale/i.test(u.hostname)) return loadPornoTotale(text);
   needTmdb();
@@ -568,7 +631,9 @@ function addJobs(body) {
               ? "m2box"
               : body.provider === "play4u"
                 ? "play4u"
-                : body.provider === "4kporno"
+                : body.provider === "movi47"
+                  ? "movi47"
+                  : body.provider === "4kporno"
                   ? "4kporno"
                   : body.provider === "pornototale"
                     ? "pornototale"
@@ -585,6 +650,10 @@ function addJobs(body) {
       const pau = new URL(String(it.url));
       if (!/play4u/i.test(pau.hostname)) throw new Error("bad Play4u link " + it.url);
       url = pau.href;
+    } else if (provider === "movi47") {
+      const m47u = new URL(String(it.url));
+      if (!/movi47/i.test(m47u.hostname)) throw new Error("bad Movi47 link " + it.url);
+      url = m47u.href;
     } else if (provider === "4kporno") {
       const ku = new URL(String(it.url));
       if (!/4kporno/i.test(ku.hostname)) throw new Error("bad 4KPorno link " + it.url);
@@ -739,6 +808,14 @@ async function paCandidates(job) {
   return ranked.map((c) => ({ ...c.parts, headers: c.stream.headers || {} }));
 }
 
+async function m47Candidates(job) {
+  const info = parseMovi47Url(job.url);
+  const streams = await m47.m47ResolveMeta({ type: job.movie ? "movie" : "tv", tmdbId: info.tmdbId, title: job.title, season: job.s, episode: job.e });
+  const ranked = await core.rankStreams(streams, job.quality);
+  if (!ranked.length) throw new Error("no working stream on " + job.url);
+  return ranked.map((c) => ({ ...c.parts, headers: c.stream.headers || {} }));
+}
+
 async function k4Candidates(job) {
   const streams = await k4.k4ResolveUrl(job.url, { type: "movie", title: job.title });
   const ranked = await core.rankStreams(streams, job.quality);
@@ -767,7 +844,9 @@ async function runJob(job) {
             ? await weFeedCandidates(WEFEED_PROVIDERS[job.provider], job)
             : job.provider === "play4u"
               ? await paCandidates(job)
-              : job.provider === "4kporno"
+              : job.provider === "movi47"
+                ? await m47Candidates(job)
+                : job.provider === "4kporno"
               ? await k4Candidates(job)
               : job.provider === "pornototale"
                 ? await ptCandidates(job)
@@ -955,6 +1034,7 @@ const STATUS_TARGETS = [
   },
   { id: "m2box", name: "M2Box", url: "https://m2box.org/" },
   { id: "play4u", name: "Play4u", url: "https://play4u.org/" },
+  { id: "movi47", name: "Movi47", url: "https://movi47.site/home" },
   { id: "4kporno", name: "4KPorno", url: "https://www.4kporno.xxx/" },
   { id: "pornototale", name: "PornoTotale", url: "https://pornototale.com/" },
 ];
