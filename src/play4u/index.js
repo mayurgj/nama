@@ -256,6 +256,12 @@ function paBuildStreamsFromMaster(masterUrl, meta) {
         ),
       ];
     }
+    if (PER_RES_MODE === "master") {
+      var best = cleanParsed.variants.filter(function (x) {
+        return x.height === heights[0];
+      })[0] || cleanParsed.variants[0];
+      return [namaFormatStream(base, masterUrl, heights, best && best.inf)];
+    }
     var streams = [];
     heights.forEach(function (h) {
       var v = cleanParsed.variants.filter(function (x) {

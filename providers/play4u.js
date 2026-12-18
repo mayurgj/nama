@@ -389,8 +389,8 @@ function namaSortStreams(streams) {
 // then one multi-audio playlist per wanted resolution.
 
 // "data": one data: URI playlist per resolution (1080p, 720p), each with every audio track.
-// "master": the original master playlist (all resolutions, player picks quality).
-var PER_RES_MODE = "data";
+// "master": the original master playlist (all resolutions, player picks quality) — compatible with TV/PC players.
+var PER_RES_MODE = "master";
 var WANTED_HEIGHTS = [1080, 720];
 // Also emit one stream per audio language (only with PER_RES_MODE "data").
 var PER_LANGUAGE = true;
@@ -999,6 +999,12 @@ function paBuildStreamsFromMaster(masterUrl, meta) {
           })
         ),
       ];
+    }
+    if (PER_RES_MODE === "master") {
+      var best = cleanParsed.variants.filter(function (x) {
+        return x.height === heights[0];
+      })[0] || cleanParsed.variants[0];
+      return [namaFormatStream(base, masterUrl, heights, best && best.inf)];
     }
     var streams = [];
     heights.forEach(function (h) {

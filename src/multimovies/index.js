@@ -201,7 +201,7 @@ function mmPlaylistSeconds(url, headers) {
 }
 
 // One stream per wanted resolution, each carrying every audio rendition of `parsed`.
-function mmStreamsFromParsed(parsed, ctx) {
+function mmStreamsFromParsed(parsed, ctx, masterUrl) {
   var heights = WANTED_HEIGHTS.filter(function (h) {
     return parsed.variants.some(function (v) {
       return v.height === h;
@@ -216,6 +216,12 @@ function mmStreamsFromParsed(parsed, ctx) {
     return m.type === "AUDIO";
   });
   var base = Object.assign({}, ctx, { audios: audios.length ? audios : ctx.fallbackAudio || [] });
+  if (PER_RES_MODE === "master" && masterUrl) {
+    var best = parsed.variants.filter(function (x) {
+      return x.height === heights[0];
+    })[0] || parsed.variants[0];
+    return [namaFormatStream(base, masterUrl, heights.length ? heights : [0], best && best.inf)];
+  }
   return heights.map(function (h) {
     var v = parsed.variants.filter(function (x) {
       return x.height === h;
@@ -257,7 +263,20 @@ function mmHlsStreams(sources, ctx) {
       }) && only.iso) {
         ctx = Object.assign({}, ctx, { fallbackAudio: [{ lang: only.iso, name: mmLangName(only.iso) }] });
       }
-      return mmStreamsFromParsed(only.parsed, ctx);
+      return mmStreamsFromParsed(only.parsed, ctx, only.src.url);
+    }
+    if (PER_RES_MODE === "master") {
+      var out = [];
+      list.forEach(function (x) {
+        var xCtx = ctx;
+        if (!x.parsed.media.some(function (m) {
+          return m.type === "AUDIO";
+        }) && x.iso) {
+          xCtx = Object.assign({}, ctx, { fallbackAudio: [{ lang: x.iso, name: mmLangName(x.iso) }] });
+        }
+        out = out.concat(mmStreamsFromParsed(x.parsed, xCtx, x.src.url));
+      });
+      return out;
     }
     return mmMergeAudio(list, ctx);
   });
