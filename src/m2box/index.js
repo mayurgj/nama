@@ -257,12 +257,25 @@ function m2bSearch(meta, token) {
   return tryIdx(0);
 }
 
+function m2bTitleLang(title) {
+  var m;
+  var re = /[\[\(]([^\]\)]+)[\]\)]/g;
+  while ((m = re.exec(String(title || "")))) {
+    var words = m[1].toLowerCase().split(/[^a-z]+/);
+    for (var i = 0; i < words.length; i++) {
+      if (words[i] && NAMA_LANGS[words[i]]) return NAMA_LANGS[words[i]];
+    }
+  }
+  return "";
+}
+
 function m2bNormLang(dub) {
   var code = String(dub.lanCode || "").toLowerCase().trim();
   if (code === "ptbr") code = "pt";
   var name = String(dub.lanName || "")
     .replace(/\b(dub|sub|original audio)\b/gi, "")
     .trim();
+  if (!code && !name) return "";
   return namaLangCode({ lang: code, name: name });
 }
 
@@ -281,8 +294,8 @@ function m2bPickDubs(detail, fallbackItem) {
       {
         subjectId: subject.subjectId,
         detailPath: subject.detailPath,
-        lanCode: "",
-        lanName: subject.title || "",
+        lanCode: m2bTitleLang(subject.title),
+        lanName: "",
       },
     ];
   }
@@ -309,9 +322,8 @@ function m2bPickDubs(detail, fallbackItem) {
 function m2bFetchDubStreams(dub, meta, token) {
   var se = meta.type === "tv" ? meta.season || 1 : 0;
   var ep = meta.type === "tv" ? meta.episode || 1 : 0;
-  var url =
-    M2B_API +
-    "/wefeed-h5api-bff/subject/play?subjectId=" +
+  var qs =
+    "?subjectId=" +
     encodeURIComponent(dub.subjectId) +
     "&se=" +
     se +
@@ -319,13 +331,34 @@ function m2bFetchDubStreams(dub, meta, token) {
     ep +
     "&detailPath=" +
     encodeURIComponent(dub.detailPath);
-  return m2bApiJson(url, token, {
-    headers: { Referer: SITE.base + "/movies/" + dub.detailPath },
-  })
+  var reqOpts = {
+    headers: {
+      Referer: SITE.base + "/movies/" + dub.detailPath,
+      "x-fetc-url": "h5sec\u00a0",
+      "x-fetch-thief": "everyday\u00a0",
+      "X-Source": "",
+    },
+  };
+  return m2bApiJson(M2B_ORIGIN + "/wefeed-h5api-bff/subject/play" + qs, token, reqOpts)
+    .catch(function () {
+      return null;
+    })
     .then(function (res) {
       var streams = ((res && res.data && res.data.streams) || []).filter(function (s) {
-        return s && s.url && !s.vipLocked;
+        return s && s.url && !s.vipLocked && parseInt(s.resolutions, 10) > 0;
       });
+      if (streams.length) return streams;
+      return m2bApiJson(M2B_API + "/wefeed-h5api-bff/subject/download" + qs, token, reqOpts).then(function (dl) {
+        return ((dl && dl.data && dl.data.downloads) || [])
+          .filter(function (s) {
+            return s && s.url && !s.vipLocked;
+          })
+          .map(function (s) {
+            return Object.assign({}, s, { resolutions: String(s.resolution || s.resolutions || "") });
+          });
+      });
+    })
+    .then(function (streams) {
       if (!streams.length) return [];
       var hd = streams.filter(function (s) {
         var h = parseInt(s.resolutions, 10) || 0;

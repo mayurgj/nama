@@ -39,8 +39,17 @@ const m123 = core.loadBundle({ provider: "123moviesfree", needTmdb: false });
 const m2b = core.loadBundle({ provider: "m2box", needTmdb: false });
 const pa = core.loadBundle({ provider: "play4u", needTmdb: false });
 const m47 = core.loadBundle({ provider: "movi47", needTmdb: false });
-const k4 = core.loadBundle({ provider: "4kporno", needTmdb: false });
-const pt = core.loadBundle({ provider: "pornototale", needTmdb: false });
+function loadOptionalBundle(provider) {
+  try {
+    return core.loadBundle({ provider, needTmdb: false });
+  } catch (e) {
+    if (/^missing /.test(e.message)) return null;
+    throw e;
+  }
+}
+
+const k4 = loadOptionalBundle("4kporno");
+const pt = loadOptionalBundle("pornototale");
 
 const WEFEED_PROVIDERS = {
   "123moviesfree": {
@@ -429,6 +438,7 @@ async function loadMovi47(raw) {
 }
 
 async function load4KPorno(raw) {
+  if (!k4) throw new Error("4kporno provider bundle is missing (providers/4kporno.js)");
   let u;
   try {
     u = new URL(String(raw).trim());
@@ -445,6 +455,7 @@ async function load4KPorno(raw) {
 }
 
 async function loadPornoTotale(raw) {
+  if (!pt) throw new Error("pornototale provider bundle is missing (providers/pornototale.js)");
   let u;
   try {
     u = new URL(String(raw).trim());
@@ -817,6 +828,7 @@ async function m47Candidates(job) {
 }
 
 async function k4Candidates(job) {
+  if (!k4) throw new Error("4kporno provider bundle is missing (providers/4kporno.js)");
   const streams = await k4.k4ResolveUrl(job.url, { type: "movie", title: job.title });
   const ranked = await core.rankStreams(streams, job.quality);
   if (!ranked.length) throw new Error("no working stream on " + job.url);
@@ -824,6 +836,7 @@ async function k4Candidates(job) {
 }
 
 async function ptCandidates(job) {
+  if (!pt) throw new Error("pornototale provider bundle is missing (providers/pornototale.js)");
   const streams = await pt.ptResolveUrl(job.url, { type: "movie", title: job.title });
   const ranked = await core.rankStreams(streams, job.quality);
   if (!ranked.length) throw new Error("no working stream on " + job.url);
