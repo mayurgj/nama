@@ -1036,7 +1036,7 @@ function readJson(req) {
 
 const STATUS_TARGETS = [
   { id: "animesalt", name: "AnimeSalt", url: "https://animesalt.cx/" },
-  { id: "multimovies", name: "MultiMovies", url: "https://multimovies.wtf/" },
+  { id: "multimovies", name: "MultiMovies", url: "https://multimovies.help/" },
   { id: "prmovies", name: "PRMovies", url: "https://prmovies.institute/" },
   { id: "desiserials", name: "DesiSerials", url: "https://www.desi-serials.to/" },
   {

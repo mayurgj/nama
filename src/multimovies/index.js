@@ -1,8 +1,8 @@
-// MultiMovies (multimovies.wtf -> current mirror): every watch page lists third-party
+// MultiMovies (multimovies.help -> current mirror): every watch page lists third-party
 // servers (watchConfig.initialServers). Each server gets an extractor below; HLS audio
 // languages are merged into one multi-audio stream per resolution.
-var SITE = { name: "MultiMovies", base: "https://m1.multimovies.courses" };
-var MM_HOME = "https://multimovies.wtf/";
+var SITE = { name: "MultiMovies", base: "https://m1.multimovies.living" };
+var MM_HOME = "https://multimovies.help/";
 // Most audio languages merged into one stream (Indian, EN and JA are picked first).
 var MM_MAX_AUDIO = 6;
 // Audio playlists whose length differs from the base by more than this are another cut.
@@ -513,6 +513,55 @@ function mmFilmuUnseal(sealed) {
   return JSON.parse(mmUtf8(data));
 }
 
+function mmFilmuFetchSources(origin, pageUrl, baseQ, prov) {
+  return namaFetchText(origin + "/api/sources?" + baseQ + "&provider=" + encodeURIComponent(prov || ""), {
+    headers: { Referer: pageUrl, "User-Agent": NAMA_UA },
+  }).then(mmFilmuUnseal);
+}
+
+function mmFilmuDataStreams(data, origin, c, ctx) {
+  var streams = (data && data.streams) || [];
+  var hls = streams.filter(function (s) {
+    return s && s.type === "hls" && s.url;
+  });
+  if (hls.length) {
+    return mmHlsStreams(
+      mmPickSources(
+        hls.map(function (s) {
+          return { url: s.url, label: s.language || "" };
+        }),
+        ctx.meta
+      ),
+      c
+    );
+  }
+  var mp4 = streams.filter(function (s) {
+    return s && s.type === "mp4" && s.url;
+  });
+  if (!mp4.length) return Promise.resolve([]);
+  mp4.sort(function (a, b) {
+    var ra = mmLangRank(mmLangOf(a.language, ctx.meta));
+    var rb = mmLangRank(mmLangOf(b.language, ctx.meta));
+    if (ra !== rb) return ra - rb;
+    return mmQualityHeight(b.quality) - mmQualityHeight(a.quality);
+  });
+  var wantedLang = mmLangOf(mp4[0].language, ctx.meta);
+  var sameLang = mp4.filter(function (s) {
+    return mmLangOf(s.language, ctx.meta) === wantedLang;
+  });
+  var out = [];
+  var seenH = {};
+  sameLang.forEach(function (s) {
+    var h = mmQualityHeight(s.quality);
+    if (WANTED_HEIGHTS.indexOf(h) < 0 && out.length) return;
+    if (seenH[h]) return;
+    seenH[h] = true;
+    var hdrs = s.noReferrer ? { "User-Agent": NAMA_UA } : c.headers;
+    out.push(mmMp4Stream(s.url, s.language || "", h, Object.assign({}, c, { headers: hdrs })));
+  });
+  return Promise.resolve(out);
+}
+
 function mmFilmu(srv, ctx) {
   return mmFetch(srv.url, { Referer: SITE.base + "/" }).then(function (page) {
     var rsc = "";
@@ -525,22 +574,28 @@ function mmFilmu(srv, ctx) {
       var row = new RegExp("(?:^|\\n)" + ref[1] + ":T([0-9a-f]+),").exec(rsc);
       if (row) sealed = rsc.substr(row.index + row[0].length, parseInt(row[1], 16));
     } else sealed = (/"sealed":"(v1\.[A-Za-z0-9_-]+)"/.exec(rsc) || [])[1];
-    if (!sealed) throw new Error("filmu: no sealed payload");
-    var data = mmFilmuUnseal(sealed);
     var origin = namaOrigin(page.url);
     var headers = { Referer: origin + "/", Origin: origin, "User-Agent": NAMA_UA };
     var c = Object.assign({}, ctx, { headers: headers, host: namaHost(page.url) });
-    var hls = (data.streams || []).filter(function (s) {
-      return s.type === "hls";
-    });
-    return mmHlsStreams(
-      mmPickSources(
-        hls.map(function (s) {
-          return { url: s.url, label: s.language };
-        }),
-        ctx.meta
-      ),
-      c
+    if (sealed) return mmFilmuDataStreams(mmFilmuUnseal(sealed), origin, c, ctx);
+
+    var tok = (/"token":"([^"]+)"/.exec(rsc) || [])[1];
+    if (!tok) throw new Error("filmu: no sealed payload");
+    var um = /\/(movie|tv)\/(\d+)(?:\/(\d+)\/(\d+))?/.exec(page.url);
+    var kind = um ? um[1] : ctx.meta.type === "movie" ? "movie" : "tv";
+    var tmdb = um ? um[2] : ctx.meta.tmdbId;
+    var baseQ =
+      "kind=" + kind + "&t=" + encodeURIComponent(tok) + "&tmdb=" + encodeURIComponent(tmdb) +
+      (kind === "tv" ? "&s=" + ((um && um[3]) || ctx.meta.season) + "&e=" + ((um && um[4]) || ctx.meta.episode) : "");
+    var provs = ["", "nimbus", "zephyr", "flux", "prism"];
+    return mmFirstOk(
+      provs.map(function (p) {
+        return function () {
+          return mmFilmuFetchSources(origin, page.url, baseQ, p).then(function (data) {
+            return mmFilmuDataStreams(data, origin, c, ctx);
+          });
+        };
+      })
     );
   });
 }
