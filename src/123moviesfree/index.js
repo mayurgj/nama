@@ -295,7 +295,7 @@ function m123PickDubs(detail, fallbackItem) {
       {
         subjectId: subject.subjectId,
         detailPath: subject.detailPath,
-        lanCode: m123TitleLang(subject.title),
+        lanCode: m123TitleLang(subject.title) || namaCountryLang(subject.countryIso),
         lanName: "",
       },
     ];

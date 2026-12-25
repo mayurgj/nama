@@ -199,6 +199,11 @@ var NAMA_LANGS = {
   ind: "ID", id: "ID", indonesian: "ID",
   tha: "TH", th: "TH", thai: "TH",
   vie: "VI", vi: "VI", vietnamese: "VI",
+  urd: "UR", ur: "UR", urdu: "UR",
+  pan: "PA", pa: "PA", punjabi: "PA",
+  msa: "MS", may: "MS", ms: "MS", malay: "MS",
+  fil: "FIL", tgl: "FIL", tl: "FIL", filipino: "FIL", tagalog: "FIL",
+  tur: "TR", tr: "TR", turkish: "TR",
 };
 // Language preference, used for sorting and for the audio line.
 var NAMA_LANG_ORDER = ["HI", "TA", "TE", "ML", "BN", "KN", "MR", "EN", "JA", "KO", "ZH"];
@@ -210,7 +215,19 @@ var NAMA_LANG_INFO = {
   ES: ["SPA", "Spanish"], FR: ["FRE", "French"], DE: ["GER", "German"], IT: ["ITA", "Italian"],
   PT: ["POR", "Portuguese"], RU: ["RUS", "Russian"], AR: ["ARA", "Arabic"], ID: ["IND", "Indonesian"],
   TH: ["THA", "Thai"], VI: ["VIE", "Vietnamese"],
+  UR: ["URD", "Urdu"], PA: ["PAN", "Punjabi"], MS: ["MSA", "Malay"], FIL: ["FIL", "Filipino"], TR: ["TUR", "Turkish"],
 };
+var NAMA_COUNTRY_LANGS = {
+  PK: "UR", BD: "BN", JP: "JA", KR: "KO", CN: "ZH", TW: "ZH", HK: "ZH",
+  TH: "TH", VN: "VI", ID: "ID", MY: "MS", PH: "FIL", TR: "TR", RU: "RU",
+  FR: "FR", DE: "DE", ES: "ES", MX: "ES", AR: "ES", CO: "ES", IT: "IT",
+  BR: "PT", PT: "PT", SA: "AR", EG: "AR", AE: "AR", LB: "AR", SY: "AR",
+  US: "EN", GB: "EN", AU: "EN", CA: "EN", NZ: "EN", IE: "EN",
+};
+
+function namaCountryLang(countryIso) {
+  return NAMA_COUNTRY_LANGS[String(countryIso || "").toUpperCase().trim()] || "";
+}
 
 // Stream sort keys, most important first; reorder (or drop) to taste and rebuild.
 //   "resolution": 1080p before 720p
@@ -1039,7 +1056,7 @@ function m123PickDubs(detail, fallbackItem) {
       {
         subjectId: subject.subjectId,
         detailPath: subject.detailPath,
-        lanCode: m123TitleLang(subject.title),
+        lanCode: m123TitleLang(subject.title) || namaCountryLang(subject.countryIso),
         lanName: "",
       },
     ];

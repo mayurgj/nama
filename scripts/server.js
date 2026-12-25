@@ -226,23 +226,32 @@ async function loadDesiSerials(raw) {
   return { provider: "desiserials", title, type: "tv", items, heights: heights.length ? heights : [480], langs: [{ lang: "hi", name: "Hindi" }], host: "flow.tvlogy.to" };
 }
 
-async function weFeedFetchCaptions(cfg, detailPath, subjectId, se, ep, token) {
-  try {
-    const url =
-      `https://h5-api.aoneroom.com/wefeed-h5api-bff/subject/download?subjectId=${encodeURIComponent(subjectId)}&se=${se}&ep=${ep}&detailPath=${encodeURIComponent(detailPath)}`;
-    const dl = await cfg.bundle[cfg.apiJson](url, token, { headers: { Referer: cfg.refererBase + detailPath } });
-    const caps = (dl && dl.data && dl.data.captions) || [];
-    const seen = {};
-    return caps
-      .filter((c) => c && c.url)
-      .map((c) => {
-        const lang = String(c.lan || "").toLowerCase().replace(/^in_id$/, "id").trim() || "und";
-        return { lang, name: c.lanName || lang, url: c.url };
-      })
-      .filter((c) => (seen[c.lang] ? false : (seen[c.lang] = true)));
-  } catch (e) {
-    return [];
+async function weFeedFetchCaptions(cfg, detailPath, subjectIds, se, ep, token) {
+  const ids = (Array.isArray(subjectIds) ? subjectIds : [subjectIds]).filter((id, i, a) => id && a.indexOf(id) === i);
+  const headers = {
+    Referer: cfg.refererBase + detailPath,
+    "x-fetc-url": "h5sec\u00a0",
+    "x-fetch-thief": "everyday\u00a0",
+    "X-Source": "",
+  };
+  for (const subjectId of ids) {
+    try {
+      const url =
+        `https://h5-api.aoneroom.com/wefeed-h5api-bff/subject/download?subjectId=${encodeURIComponent(subjectId)}&se=${se}&ep=${ep}&detailPath=${encodeURIComponent(detailPath)}`;
+      const dl = await cfg.bundle[cfg.apiJson](url, token, { headers });
+      const caps = (dl && dl.data && dl.data.captions) || [];
+      const seen = {};
+      const list = caps
+        .filter((c) => c && c.url)
+        .map((c) => {
+          const lang = String(c.lan || "").toLowerCase().replace(/^in_id$/, "id").trim() || "und";
+          return { lang, name: c.lanName || lang, url: c.url };
+        })
+        .filter((c) => (seen[c.lang] ? false : (seen[c.lang] = true)));
+      if (list.length) return list;
+    } catch (e) {}
   }
+  return [];
 }
 
 async function loadWeFeed(cfg, raw) {
@@ -299,7 +308,7 @@ async function loadWeFeed(cfg, raw) {
       break;
     }
   }
-  const caps = await weFeedFetchCaptions(cfg, detailPath, subject.subjectId, probed.s, probed.e, token);
+  const caps = await weFeedFetchCaptions(cfg, detailPath, [subject.subjectId, ...dubs.map((d) => d.subjectId)], probed.s, probed.e, token);
   const subs = caps.map((c) => ({ lang: c.lang, name: c.name }));
   const seasonHeights = [...new Set(seasons.flatMap((s) => (s.resolutions || []).map((r) => r.resolution)).filter((h) => h >= 720))].sort((a, b) => b - a);
   const heights = streams.length
@@ -788,7 +797,7 @@ async function weFeedCandidates(cfg, job) {
   const meta = { type: job.movie ? "movie" : "tv", title: job.title, season, episode };
   const [groups, caps] = await Promise.all([
     Promise.all(dubs.map((d) => b[cfg.fetchDubStreams](d, meta, token))),
-    job.subs && job.subs.length ? weFeedFetchCaptions(cfg, detailPath, subject.subjectId, season, episode, token) : Promise.resolve([]),
+    job.subs && job.subs.length ? weFeedFetchCaptions(cfg, detailPath, [subject.subjectId, ...dubs.map((d) => d.subjectId)], season, episode, token) : Promise.resolve([]),
   ]);
   const streams = b.namaSortStreams(groups.flat());
   const ranked = await core.rankStreams(streams, job.quality);

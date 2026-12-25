@@ -294,7 +294,7 @@ function m2bPickDubs(detail, fallbackItem) {
       {
         subjectId: subject.subjectId,
         detailPath: subject.detailPath,
-        lanCode: m2bTitleLang(subject.title),
+        lanCode: m2bTitleLang(subject.title) || namaCountryLang(subject.countryIso),
         lanName: "",
       },
     ];
